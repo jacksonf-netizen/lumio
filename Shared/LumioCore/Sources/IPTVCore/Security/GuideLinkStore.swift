@@ -2,8 +2,8 @@ import Foundation
 
 /// Guide links (XMLTV addresses) the user added to a provider, for the channels its own guide
 /// leaves out. They often carry a login or token, so they're kept with the provider's login in the
-/// Keychain / Android Keystore, never in the database or settings: as their own item beside the
-/// login, so editing one never touches the other.
+/// Keychain, never in the database or settings: as their own item beside the login, so editing one
+/// never touches the other. (Only the discontinued Android TV app had a screen for them so far.)
 public struct GuideLinkStore: Sendable {
     private let secrets: any SecretStore
 

@@ -58,7 +58,7 @@ struct XtreamClientTests {
         await #expect(throws: expected) { try await client(transport).liveStreams() }
     }
 
-    /// On Android, Swift's networking (curl) reports these as an unknown error carrying curl's
+    /// On Linux, Swift's networking (curl) reports these as an unknown error carrying curl's
     /// message; they must map like the Mac's URLSession errors.
     @Test(arguments: [
         ("SSL certificate problem: self-signed certificate", XtreamError.cannotConnect(host: "panel.example")),

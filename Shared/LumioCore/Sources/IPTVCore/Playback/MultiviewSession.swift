@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Multiview: 2–4 live channels at once, shared by the Mac and Android TV. Tiles are spread across
+/// Multiview: 2–4 live channels at once. Tiles are spread across
 /// providers so the total capacity is the sum of every provider's free connections (see
 /// `SourceSelector.assignTiles`); one tile has audio focus. Each tile is its own PlaybackController,
 /// so reconnects and fallbacks work as in the full-screen player.

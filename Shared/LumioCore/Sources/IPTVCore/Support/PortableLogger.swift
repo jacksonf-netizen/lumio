@@ -1,11 +1,8 @@
 #if !canImport(os)
-#if canImport(Android)
-import Android
-#endif
 import Foundation
 
-/// Stand-in for `os.Logger` where the unified log doesn't exist (Android): writes to logcat with
-/// the tag "Lumio.<category>". As with `os.Logger`, interpolated text is redacted unless marked
+/// Stand-in for `os.Logger` where the unified log doesn't exist (Linux, where the shared tests
+/// also run): prints with the tag "Lumio.<category>". As with `os.Logger`, interpolated text is redacted unless marked
 /// `privacy: .public`; numbers and booleans are shown. Never log credentials either way.
 public struct Logger: Sendable {
     private let tag: String
@@ -21,13 +18,9 @@ public struct Logger: Sendable {
     public func error(_ message: LogMessage) { write(6, message) }
     public func fault(_ message: LogMessage) { write(7, message) }
 
-    /// `priority` is Android's: 3 debug, 4 info, 5 warn, 6 error, 7 fatal.
+    /// `priority`: 3 debug, 4 info, 5 warn, 6 error, 7 fault.
     private func write(_ priority: Int32, _ message: LogMessage) {
-        #if canImport(Android)
-        _ = __android_log_write(priority, tag, message.text)
-        #else
         print("[\(tag)] \(message.text)")
-        #endif
     }
 }
 

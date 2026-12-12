@@ -1,7 +1,6 @@
 import Foundation
 
-/// What the Movies and Series screens of every Lumio app do, so the Mac and Android TV apps follow
-/// the same rules: details come from the provider and are kept in the catalog, a title resumes once
+/// What the Movies and Series screens do, kept out of the user interface: details come from the provider and are kept in the catalog, a title resumes once
 /// 30 seconds have been watched, and playback saves its position as it goes.
 extension AppEnvironment {
     /// A movie's full details from its provider. What the catalog keeps of them (plot, duration,

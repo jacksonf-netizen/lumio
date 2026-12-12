@@ -70,8 +70,6 @@ public enum EngineKind: String, Sendable, Codable, CaseIterable {
     case mpv
     /// Mac: Apple's AVPlayer (HLS and Apple's containers).
     case avPlayer
-    /// Android TV: Media3 ExoPlayer (MPEG-TS and HLS, hardware decoding).
-    case exoPlayer
 }
 
 /// Stream container requested from an Xtream server.

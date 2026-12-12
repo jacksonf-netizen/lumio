@@ -1,12 +1,10 @@
 # Lumio: notes for Claude
 
-Lumio is an IPTV player for Xtream Codes providers: a macOS app (Swift/SwiftUI, mpv) and an
-Android TV / Google TV app (Kotlin, Compose for TV, Media3), sharing one Swift core
-(`Shared/LumioCore`) that the Android app reaches through a JSON bridge (`IPTVBridge`).
-Jackson knows Python and is new to Swift and Kotlin: explain things plainly.
+Lumio is an IPTV player for Xtream Codes providers: a macOS app (Swift/SwiftUI, mpv) built on a
+Swift core (`Shared/LumioCore`) that holds everything apart from the interface and runs its tests
+on its own. Jackson knows Python and is new to Swift: explain things plainly.
 
-Start with `Docs/Mac/development.md` (building, testing, releasing) and `Docs/AndroidTV/plan.md`
-(the Android plan, with a "Done" section per phase and what's still to do).
+Start with `Docs/Mac/development.md` (building, testing, releasing).
 
 ## Rules
 
@@ -14,21 +12,19 @@ Start with `Docs/Mac/development.md` (building, testing, releasing) and `Docs/An
   in the git-ignored `LocalSecrets.json`. Run `python3 Tools/check_secrets.py` before pushing.
 - Never use Jackson's real provider login. Test against `Tools/StreamHarness/harness.py`
   (credentials test/test).
-- Logins are stored only in the macOS Keychain / Android Keystore, never in plain files, settings
-  or logs. Never log credentials (`CredentialRedactor`).
+- Logins are stored only in the macOS Keychain, never in plain files, settings or logs. Never log
+  credentials (`CredentialRedactor`).
 - Network calls only to the user's own providers, their logo/poster hosts, guide links the user
   adds (Jackson allowed these on 2026-11-13; optional, never preset), and GitHub (update checks).
   No analytics, telemetry or third-party services.
-- Ask before adding any third-party dependency. Approved: GRDB, MPVKit (LGPL), Media3, AndroidX /
-  Compose for TV, swift-crypto (and swift-java, unused).
-- The Mac app is the priority; Android must not change how the Mac behaves unless intended (and
-  then it goes in the changelog).
+- Ask before adding any third-party dependency. Approved: GRDB, MPVKit (LGPL), swift-crypto (only
+  linked on Linux, for the shared tests).
 - Never change the Mac signing team (`RELEASE_TEAM_ID` WJ9633G98F in `Mac/project.yml`).
-- Logic that both apps need goes in the shared core, with tests, and both apps use it.
+- Logic that isn't interface goes in the shared core, with tests.
 
 ## Git and pull requests
 
-- Work on a branch per phase (`android/phase-N-…`) and open a PR to `main`. Commit and push freely.
+- Work on a branch per piece of work and open a PR to `main`. Commit and push freely.
 - No force-push. PRs are squash-merged; to bring the squashed `main` into a follow-on branch, check
   that `main`'s tree equals the merged branch's head, then `git merge -s ours origin/main`.
 - When a PR is stacked on another, retarget it to `main` before merging and deleting its base,
@@ -41,50 +37,28 @@ Start with `Docs/Mac/development.md` (building, testing, releasing) and `Docs/An
 
 ## What only works on Jackson's Mac
 
-A cloud session can edit code, run the shared Swift tests on Linux where they build, and push. These
-need Jackson's Mac:
+A cloud session can edit code, run the shared Swift tests on Linux, and push. These need Jackson's
+Mac:
 
-- Publishing a release: the update signing key ("Lumio update signing key") and the APK signing key
-  ("Lumio Android signing key") are only in his login Keychain.
+- Publishing a release: the update signing key ("Lumio update signing key") is only in his login
+  Keychain.
 - Building and running the Mac app (Xcode 27, MPVKit) and its smoke test.
-- The Android build (Swift SDK for Android, NDK r30, `AndroidTV/Tools/env.sh`), the
-  `Lumio_GoogleTV_12` emulator and device tests, and the onn TV devices.
-- CI (GitHub Actions) builds and tests both apps on every PR, so changes made elsewhere still get
+- CI (GitHub Actions) builds and tests the app on every PR, so changes made elsewhere still get
   checked there.
 
-## Where things stand (2026-11-11)
+## Where things stand (2026-12-12)
 
-- Android phases 0–6 are merged. 0.5.0 is published, mainly for Android TV (Mac copies are
-  offered it too because `Shared/LumioCore/Sources` changed; the Mac app works as before):
-  - Provider setup: the form's typing lives in `ProvidersViewModel` (Back and Cancel ask before
-    discarding). Add shows each loading step, and a refused login reopens the form as typed. The
-    first launch opens the form.
-  - A guide-only failure is a note, not "Problem": `RefreshProblems` splits `lastError`.
-  - For providers without a guide file, `ShortGuideFiller` asks `get_short_epg` for the channels
-    on screen. Its rows are stored with `importedAt = 0`, and the next guide import replaces them.
-  - OK in the live player opens the channel list (`ChannelListPanel`); Left or Info shows the
-    banner.
-- 0.4.0 made Live TV the programme guide (the separate Guide section is gone; `LiveTvScreen`
-  remains as multiview's channel picker, and the stored `guide` sidebar key is ignored on the TV),
-  and the rail opens a section only on OK or Right. 0.3.1 fixed the pause state, Back on the audio
-  and subtitles panel, Live TV's now/next and focus after a channel's options. 0.3.0 brought the
-  Android TV redesign (icon rail, two-pane Settings, Settings → Display → Size, adaptive icon),
-  grey on both apps with the icon's cyan as the accent (the Mac's `AccentColor` asset), and
-  server links read several to a line.
-- `publish.sh` marks the Mac changed for any change under `Mac/` or `Shared/LumioCore/Sources`.
-- CI's Android job installs its apt packages best effort: on 2026-11-11 GitHub's runners couldn't
-  resolve any `*.ubuntu.com` host, and only `libcurl4-openssl-dev` was missing, which the Android
-  cross-builds don't use.
-- The test harness has `--no-guide` (`xmltv.php` answers 404), and its `get_short_epg` returns
-  programmes.
-- The Downloader code is **9446363** (AFTVnews; it points at
-  `https://github.com/jacksonf-netizen/lumio/releases/latest/download/Lumio-AndroidTV.apk`, so it
-  never needs changing). The README and `publish.sh`'s release notes give it.
-- Still open:
-  - Trying the last step of an in-app update on a TV (allowing installs and Android's Install
-    prompt) by updating a 0.4.0 copy to 0.5.0.
-  - 0.3.0 to 0.5.0 on the onn TVs (only tried on the emulator), above all adding a real provider.
-  - Measurements on the onn HD stick and 4K box (need wireless debugging).
-  - Phase 7 (low-end polish).
-  - TiviMate-style ideas not done yet: start on the last channel watched, and a small preview of
-    the playing channel in Live TV.
+- 0.5.0 is the latest release. Jackson discontinued the Android TV app on 2026-12-12 to focus on
+  the Mac: `AndroidTV/`, the `IPTVBridge` JSON bridge, its CI and docs were removed (they're in
+  git history up to commit d2336fa). Releases no longer carry an APK, and `publish.sh` writes only
+  `mac=` in the release marker; `UpdateChecker` ignores the `android=` entries of older releases.
+  TVs that have it keep working but get no updates.
+- Unreleased for the Mac (from the last Android work, in the shared core): faster refreshes of big
+  providers (search index rebuilt once per bulk store, relinker names cleaned once), and core
+  support for guide links (`GuideLinkStore`, `programme.source = 1`) and `ShortGuideFiller` with no
+  Mac screen yet.
+- A guide-only failure is a note, not "Problem": `RefreshProblems` splits `lastError`.
+- The test harness has `--no-guide` (`xmltv.php` answers 404), `--scale` (a provider the size of
+  Jackson's: 55k channels, 200k movies), and its `get_short_epg` returns programmes.
+- "Lumio Android signing key" is still in Jackson's Keychain (and an offline backup); nothing uses
+  it unless the TV app comes back.

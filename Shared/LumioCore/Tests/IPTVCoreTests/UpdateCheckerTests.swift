@@ -160,45 +160,34 @@ struct UpdateCheckerTests {
 
     // MARK: Platforms
 
-    private func check(_ body: String, current: String, platform: UpdatePlatform, android: Bool = true) async throws -> UpdateCheckResult {
+    private func check(_ body: String, current: String) async throws -> UpdateCheckResult {
         try await UpdateChecker(feed: .gitHub(owner: "owner", repository: "repo"), currentVersion: SemanticVersion(current)!,
-                                platform: platform, transport: ReleaseStub(body: Self.release(tag: "v0.3.0", signed: true, body: body, android: android))).check()
+                                platform: .mac, transport: ReleaseStub(body: Self.release(tag: "v0.3.0", signed: true, body: body, android: true))).check()
     }
 
-    /// The TV takes the APK and its signature; the Mac never does.
-    @Test func eachPlatformTakesItsOwnBuild() async throws {
-        guard case .available(let tv) = try await check("Notes.", current: "0.2.0", platform: .android),
-              case .available(let mac) = try await check("Notes.", current: "0.2.0", platform: .mac)
-        else {
-            Issue.record("expected updates")
+    /// The Mac takes its own build, even from a release that also carried the old Android TV APK.
+    @Test func theMacTakesItsOwnBuild() async throws {
+        guard case .available(let mac) = try await check("Notes.", current: "0.2.0") else {
+            Issue.record("expected an update")
             return
         }
-        #expect(tv.archiveURL?.lastPathComponent == "Lumio-AndroidTV.apk")
-        #expect(tv.signatureURL?.lastPathComponent == "Lumio-AndroidTV.apk.sig")
-        #expect(tv.downloadURL?.lastPathComponent == "Lumio-AndroidTV.apk")
         #expect(mac.archiveURL?.lastPathComponent == "a.zip")
         #expect(mac.downloadURL?.lastPathComponent == "a.dmg")
-        // A release from before there was an Android build isn't an update for the TV.
-        #expect(try await check("Notes.", current: "0.2.0", platform: .android, android: false) == .upToDate(latest: SemanticVersion("0.3.0")!))
     }
 
-    /// Only offered when the app's own platform changed after the version it runs.
-    @Test func theMarkerSaysWhichPlatformsChanged() async throws {
+    /// Only offered when the Mac changed after the version it runs; old markers' android entries are ignored.
+    @Test func theMarkerSaysWhetherTheMacChanged() async throws {
         let marker = "Summary.\n\n---\n- A Mac fix.\n\n<!-- lumio-changed: mac=0.3.0 android=0.2.1 -->"
-        guard case .available(let mac) = try await check(marker, current: "0.2.1", platform: .mac) else {
+        guard case .available(let mac) = try await check(marker, current: "0.2.1") else {
             Issue.record("expected an update for the Mac")
             return
         }
         #expect(!mac.notes.contains("lumio-changed"))
         #expect(mac.notes.hasSuffix("- A Mac fix."))
-        // The TV already runs the last Android change.
-        #expect(try await check(marker, current: "0.2.1", platform: .android) == .upToDate(latest: SemanticVersion("0.3.0")!))
-        // A TV that skipped 0.2.1 still gets it, from this release's APK.
-        if case .upToDate = try await check(marker, current: "0.2.0", platform: .android) { Issue.record("0.2.0 should update") }
-        // A marker without the platform: nothing for it.
-        #expect(try await check("<!-- lumio-changed: mac=0.3.0 -->", current: "0.1.0", platform: .android)
+        // Nothing new for the Mac since the version it runs.
+        #expect(try await check("<!-- lumio-changed: mac=0.2.1 android=0.3.0 -->", current: "0.2.1")
             == .upToDate(latest: SemanticVersion("0.3.0")!))
         #expect(UpdateChecker.changedVersions(in: "no marker") == nil)
-        #expect(UpdateChecker.changedVersions(in: "<!--lumio-changed: android=1.2.0 bogus mac=x-->") == [.android: SemanticVersion("1.2.0")!])
+        #expect(UpdateChecker.changedVersions(in: "<!--lumio-changed: android=1.2.0 bogus mac=1.1.0-->") == [.mac: SemanticVersion("1.1.0")!])
     }
 }

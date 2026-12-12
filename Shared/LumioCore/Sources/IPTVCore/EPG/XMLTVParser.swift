@@ -57,7 +57,7 @@ final class XMLTVParser: NSObject, XMLParserDelegate {
     private var episodeIsOnscreen = false
     private var parser: XMLParser?
     /// Elements opened and not yet closed. Above zero at the end means the file was cut off: Apple's
-    /// parser reports that as an error, but the one on Android just stops.
+    /// parser reports that as an error, but the one on Linux just stops.
     private var openElements = 0
 
     init(onChannel: @escaping (XMLTVChannel) -> Void,
