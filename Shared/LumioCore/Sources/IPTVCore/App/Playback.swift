@@ -1,8 +1,7 @@
 import Foundation
 
-/// How every Lumio app sets up its players, so the Mac and Android TV players share their rules:
-/// the same stream addresses, history, server-link failover and settings. Each app brings only
-/// its engines.
+/// How the app sets up its players, kept out of the user interface: stream addresses, history,
+/// server-link failover and settings. The app brings only its engines.
 extension AppEnvironment {
     /// What a player needs, with `makeEngine` building this platform's engines.
     public func playbackDependencies(makeEngine: @escaping @MainActor @Sendable (EngineKind) -> any PlaybackEngine) -> PlaybackDependencies {

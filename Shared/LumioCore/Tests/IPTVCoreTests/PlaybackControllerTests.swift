@@ -32,22 +32,22 @@ struct FallbackLadderTests {
         #expect(describe(FallbackLadder.plans(for: TestItems.live(sources: [source]))) == ["prov-a:mpv:ts", "prov-a:mpv:m3u8"])
     }
 
-    /// Android TV has one engine: the ladder moves through formats, then providers.
+    /// With one engine, the ladder moves through formats, then providers.
     @Test func withOneEngineTheLadderGoesThroughFormatsThenProviders() {
         let item = TestItems.live(sources: [TestItems.source(TestItems.a, 1), TestItems.source(TestItems.b, 2)])
-        let plans = FallbackLadder.plans(for: item, defaultEngine: .exoPlayer, engines: [.exoPlayer])
-        #expect(describe(plans) == ["prov-a:exoPlayer:ts", "prov-a:exoPlayer:m3u8", "prov-b:exoPlayer:ts", "prov-b:exoPlayer:m3u8"])
-        #expect(describe(FallbackLadder.plans(for: TestItems.movie(ext: "mkv"), defaultEngine: .exoPlayer, engines: [.exoPlayer]))
-                == ["prov-a:exoPlayer:-"])
+        let plans = FallbackLadder.plans(for: item, defaultEngine: .mpv, engines: [.mpv])
+        #expect(describe(plans) == ["prov-a:mpv:ts", "prov-a:mpv:m3u8", "prov-b:mpv:ts", "prov-b:mpv:m3u8"])
+        #expect(describe(FallbackLadder.plans(for: TestItems.movie(ext: "mkv"), defaultEngine: .mpv, engines: [.mpv]))
+                == ["prov-a:mpv:-"])
     }
 
     @Test func savedEnginesThePlatformLacksAreIgnored() {
         var source = TestItems.source(TestItems.a, 1)
-        source.engineOverride = .mpv
+        source.engineOverride = .avPlayer
         source.lastWorkingEngine = .avPlayer
         source.lastWorkingFormat = .m3u8
-        let plans = FallbackLadder.plans(for: TestItems.live(sources: [source]), defaultEngine: .exoPlayer, engines: [.exoPlayer])
-        #expect(describe(plans) == ["prov-a:exoPlayer:m3u8", "prov-a:exoPlayer:ts"])
+        let plans = FallbackLadder.plans(for: TestItems.live(sources: [source]), defaultEngine: .mpv, engines: [.mpv])
+        #expect(describe(plans) == ["prov-a:mpv:m3u8", "prov-a:mpv:ts"])
     }
 
     @Test func otherProvidersFollowInOrder() {

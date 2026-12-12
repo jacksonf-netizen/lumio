@@ -61,13 +61,9 @@ public enum UpdateError: Error, LocalizedError, Equatable {
 
 /// Which app is asking. Every release carries both builds; each app takes its own.
 public enum UpdatePlatform: String, Sendable, CaseIterable {
-    /// The .dmg / signed .zip.
+    /// The .dmg / signed .zip. (Releases up to 0.5.x also named `android` in their marker, for the
+    /// discontinued Android TV app; that entry is ignored.)
     case mac
-    /// `Lumio-AndroidTV.apk` and its `.sig`. The name never changes, so
-    /// `releases/latest/download/Lumio-AndroidTV.apk` is always the newest build (Downloader uses it).
-    case android
-
-    public static let androidAsset = "Lumio-AndroidTV.apk"
 }
 
 /// Where releases are published. Only GitHub Releases for now.
@@ -96,11 +92,11 @@ public enum UpdateFeed: Hashable, Sendable {
 
 /// Compares the latest published release with the running version.
 ///
-/// A release's notes may carry a hidden marker of the version in which each platform's build last
-/// changed, written by Tools/Release/publish.sh: `<!-- lumio-changed: mac=0.2.1 android=0.2.0 -->`.
-/// An app is only offered the release when its own platform changed after the version it runs, so
-/// a Mac-only fix doesn't ask every TV to update (and an Android user who skipped a release still
-/// gets it). Releases without the marker are offered to every platform that has a build in them.
+/// A release's notes may carry a hidden marker of the version in which the Mac build last changed,
+/// written by Tools/Release/publish.sh: `<!-- lumio-changed: mac=0.2.1 -->`. The Mac is only offered
+/// the release when its build changed after the version it runs. Releases up to 0.5.x also named
+/// the discontinued Android TV app (`android=…`), which is ignored. Releases without the marker are
+/// offered when they have a Mac build.
 public struct UpdateChecker: Sendable {
     private let feed: UpdateFeed
     private let currentVersion: SemanticVersion
@@ -154,11 +150,6 @@ public struct UpdateChecker: Sendable {
             archive = assets.first { asset in
                 asset.name.lowercased().hasSuffix(".zip") && assets.contains { $0.name == asset.name + ".sig" }
             }
-        case .android:
-            // A release without an Android build (from before there was one) isn't an update.
-            guard let apk = assets.first(where: { $0.name == UpdatePlatform.androidAsset }) else { return .upToDate(latest: latest) }
-            download = apk.browserDownloadURL
-            archive = apk
         }
         let signature = archive.flatMap { archive in assets.first { $0.name == archive.name + ".sig" } }
         let archiveURL = onGitHub(archive?.browserDownloadURL), signatureURL = onGitHub(signature?.browserDownloadURL)

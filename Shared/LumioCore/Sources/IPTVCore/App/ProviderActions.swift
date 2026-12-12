@@ -1,7 +1,6 @@
 import Foundation
 
-/// What the Providers screen of every Lumio app does, so the Mac and Android TV apps follow the
-/// same rules: a new or edited provider refreshes straight away, removing one stops its refresh and
+/// What the Providers screen does, kept out of the user interface: a new or edited provider refreshes straight away, removing one stops its refresh and
 /// frees its connections, and every change that affects merged channels rebuilds them.
 extension AppEnvironment {
     /// Adds a provider and starts its first refresh. `servers` is one link per line.

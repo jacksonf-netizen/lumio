@@ -11,18 +11,16 @@
 #   Tools/Release/publish.sh --print-notes   prints the release notes only (to fix a published
 #                                             release: gh release edit vX.Y.Z --notes-file FILE)
 #
-# It checks for secrets, builds and signs both apps (Mac/Tools/Release/make_release.sh and
-# AndroidTV/Tools/make_release.sh), tags it vX.Y.Z, pushes the branch and tag, and creates the
-# GitHub release with the Mac's .dmg, .zip and .zip.sig, Lumio-AndroidTV.apk and its .sig, and
-# one SHA256SUMS.txt. Then it downloads the release and checks every file, and deletes the
+# It checks for secrets, builds and signs the Mac app (Mac/Tools/Release/make_release.sh), tags it
+# vX.Y.Z, pushes the branch and tag, and creates the GitHub release with the .dmg, .zip, .zip.sig
+# and a SHA256SUMS.txt. Then it downloads the release and checks every file, and deletes the
 # previous release (its tag stays).
 #
-# Every release carries both apps. The notes end with a hidden marker of the version in which each
-# app's code last changed (worked out from git), so each app only offers the update when there's
-# something new for it: <!-- lumio-changed: mac=X android=Y -->.
+# The notes end with a hidden marker of the version in which the Mac's code last changed (worked
+# out from git), so the app only offers the update when there's something new for it:
+# <!-- lumio-changed: mac=X -->. (Releases up to 0.5.x also named the discontinued Android TV app.)
 #
-# Needs the GitHub CLI signed in (`gh auth status`), the update signing key and the APK signing key
-# in your Keychain, and the Android tools (AndroidTV/Tools/env.sh).
+# Needs the GitHub CLI signed in (`gh auth status`) and the update signing key in your Keychain.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -33,8 +31,6 @@ fail() { echo "publish: $1" >&2; exit 1; }
 VERSION=$(version MARKETING_VERSION)
 REPOSITORY=$(setting UPDATE_REPOSITORY)
 TAG="v$VERSION"
-# The AFTVnews code for releases/latest/download/Lumio-AndroidTV.apk, typed into Downloader on a TV.
-DOWNLOADER_CODE="9446363"
 OUT="Mac/build/release"
 BASE="Lumio-$VERSION"
 
@@ -62,8 +58,7 @@ last_changed() {
     echo "$newer_version"
 }
 MAC_CHANGED=$(last_changed Mac Shared/LumioCore/Sources THIRD-PARTY-NOTICES.md)
-ANDROID_CHANGED=$(last_changed AndroidTV/app AndroidTV/core-bridge AndroidTV/Tools Shared/LumioCore/Sources THIRD-PARTY-NOTICES.md)
-MARKER="<!-- lumio-changed: mac=$MAC_CHANGED android=$ANDROID_CHANGED -->"
+MARKER="<!-- lumio-changed: mac=$MAC_CHANGED -->"
 
 NOTES_FILE=$(mktemp -t lumio-notes)
 trap 'rm -f "$NOTES_FILE"' EXIT
@@ -79,8 +74,8 @@ need your own subscription from an IPTV provider and the Xtream Codes login they
 address, username and password), and you're responsible for using Lumio only with services you're
 entitled to.
 
-**Already have Lumio?** It offers this update the next time you open it, if there's something new
-for your device (on a Mac you can also use Lumio → Check for Updates…; on a TV, Settings → About).
+**Already have Lumio?** It offers this update the next time you open it (or use Lumio → Check for
+Updates…).
 
 **New to Lumio on a Mac?** It needs Apple silicon (M1 or later) and macOS 14 or later.
 1. Download **$BASE.dmg** below, open it and drag Lumio to Applications.
@@ -89,15 +84,6 @@ for your device (on a Mac you can also use Lumio → Check for Updates…; on a 
    confirm.
    You only do this once; updates install without it.
 3. Add your provider in Settings → Providers.
-
-**New to Lumio on Android TV or Google TV?** It needs Android 9 or later.
-1. Install **Downloader** (by AFTVnews) from the Google Play Store on the TV.
-2. Allow Downloader to install apps: Settings → Apps → Security & restrictions → Unknown sources →
-   Downloader.
-3. Open Downloader and enter the code **$DOWNLOADER_CODE** (or this address:
-   \`https://github.com/$REPOSITORY/releases/latest/download/Lumio-AndroidTV.apk\`).
-   Install, then open Lumio and add your provider in Settings → Providers.
-   Lumio updates itself after that (Android asks you to confirm each update).
 
 Source code for this version: [$TAG](https://github.com/$REPOSITORY/tree/$TAG). Third-party
 components and their licences: [THIRD-PARTY-NOTICES.md](https://github.com/$REPOSITORY/blob/$TAG/THIRD-PARTY-NOTICES.md).
@@ -118,7 +104,7 @@ gh auth status > /dev/null 2>&1 || fail "sign in to GitHub first: gh auth login"
 [ "$(git branch --show-current)" = "main" ] || fail "publish from the main branch"
 git rev-parse -q --verify "refs/tags/$TAG" > /dev/null && fail "$TAG already exists; bump MARKETING_VERSION in version.properties"
 gh release view "$TAG" --repo "$REPOSITORY" > /dev/null 2>&1 && fail "a $TAG release already exists on GitHub"
-[ "$MAC_CHANGED" = "$VERSION" ] || [ "$ANDROID_CHANGED" = "$VERSION" ] || fail "neither app changed since the last release ($MARKER)"
+[ "$MAC_CHANGED" = "$VERSION" ] || fail "the Mac app hasn't changed since the last release ($MARKER)"
 PREVIOUS=$(gh release list --repo "$REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName // empty')
 
 echo "==> Checking for secrets"
@@ -128,13 +114,7 @@ Mac/Tools/Release/make_release.sh
 for file in "$BASE.dmg" "$BASE.zip" "$BASE.zip.sig"; do
     [ -f "$OUT/$file" ] || fail "$OUT/$file is missing"
 done
-AndroidTV/Tools/make_release.sh
-ANDROID_OUT="AndroidTV/build/release"
-for file in Lumio-AndroidTV.apk Lumio-AndroidTV.apk.sig; do
-    [ -f "$ANDROID_OUT/$file" ] || fail "$ANDROID_OUT/$file is missing"
-done
-# One checksum file for everything.
-{ (cd "$OUT" && shasum -a 256 "$BASE.zip" "$BASE.dmg"); (cd "$ANDROID_OUT" && shasum -a 256 Lumio-AndroidTV.apk); } > "$OUT/SHA256SUMS.txt"
+(cd "$OUT" && shasum -a 256 "$BASE.zip" "$BASE.dmg") > "$OUT/SHA256SUMS.txt"
 echo "==> Marker: $MARKER"
 
 echo "==> Tagging $TAG and pushing"
@@ -143,8 +123,7 @@ git push origin main "$TAG"
 
 echo "==> Creating the GitHub release"
 gh release create "$TAG" --repo "$REPOSITORY" --title "Lumio $VERSION" --notes-file "$NOTES_FILE" \
-    "$OUT/$BASE.dmg" "$OUT/$BASE.zip" "$OUT/$BASE.zip.sig" \
-    "$ANDROID_OUT/Lumio-AndroidTV.apk" "$ANDROID_OUT/Lumio-AndroidTV.apk.sig" "$OUT/SHA256SUMS.txt"
+    "$OUT/$BASE.dmg" "$OUT/$BASE.zip" "$OUT/$BASE.zip.sig" "$OUT/SHA256SUMS.txt"
 echo "==> Published: https://github.com/$REPOSITORY/releases/tag/$TAG"
 
 echo "==> Checking the published files"
@@ -153,17 +132,6 @@ gh release download "$TAG" --repo "$REPOSITORY" --dir "$CHECK"
 (cd "$CHECK" && shasum -a 256 -c SHA256SUMS.txt)
 PUBLIC_KEY=$(setting UPDATE_PUBLIC_KEY)
 swift Tools/Release/sign_update.swift verify "$CHECK/$BASE.zip" "$CHECK/$BASE.zip.sig" "$PUBLIC_KEY"
-swift Tools/Release/sign_update.swift verify "$CHECK/Lumio-AndroidTV.apk" "$CHECK/Lumio-AndroidTV.apk.sig" "$PUBLIC_KEY"
-source AndroidTV/Tools/env.sh > /dev/null
-TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-CERT=$("$TOOLS/apksigner" verify --print-certs "$CHECK/Lumio-AndroidTV.apk")
-CERT=$(echo "$CERT" | awk '/certificate SHA-256 digest/ { print $NF; exit }')
-[ "$CERT" = "$(grep -vE '^#|^$' AndroidTV/signing-certificate.txt | head -1)" ] || fail "the published APK has certificate $CERT"
-BADGING=$("$TOOLS/aapt2" dump badging "$CHECK/Lumio-AndroidTV.apk")
-[[ "${BADGING%%$'\n'*}" == *"versionName='$VERSION'"* ]] || fail "the published APK isn't version $VERSION"
-# The address Downloader uses must serve this APK.
-curl -fsSL "https://github.com/$REPOSITORY/releases/latest/download/Lumio-AndroidTV.apk" -o "$CHECK/latest.apk"
-cmp -s "$CHECK/latest.apk" "$CHECK/Lumio-AndroidTV.apk" || fail "releases/latest/download/Lumio-AndroidTV.apk isn't this release's APK"
 rm -rf "$CHECK"
 echo "==> Published files check out"
 

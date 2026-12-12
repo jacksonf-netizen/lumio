@@ -1,7 +1,7 @@
 # Lumio
 
-Lumio is an IPTV player for the Mac and for Android TV and Google TV. It plays live TV, movies and
-series from Xtream Codes providers, and it's built for live TV first.
+Lumio is an IPTV player for the Mac. It plays live TV, movies and series from Xtream Codes
+providers, and it's built for live TV first.
 
 - Live TV with logos, what's on now and next, and a guide of what's on later.
 - Several providers at once. Channels they share are merged, and when one provider's stream fails,
@@ -33,28 +33,16 @@ You need a Mac with Apple silicon (M1 or later) and macOS 14 or later.
    once.
 3. Add your provider in Settings → Providers.
 
-## Install on Android TV or Google TV
-
-You need Android 9 or later.
-
-1. On the TV, install **Downloader** (by AFTVnews) from the Google Play Store.
-2. Let Downloader install apps: Settings → Apps → Security & restrictions → Unknown sources →
-   Downloader. The menu names differ a little between TVs.
-3. Open Downloader, enter the code **9446363** and install. (The code stands for
-   `https://github.com/jacksonf-netizen/lumio/releases/latest/download/Lumio-AndroidTV.apk`, which
-   you can enter instead.)
-4. Open Lumio and add your provider in Settings → Providers.
-
 ## Updates
 
-Both apps check this page for a new version when they open, show what's new and ask before
-installing anything. Lumio installs an update only if it's signed with the developer's key. On a
-TV, Android asks you to confirm each update, and the first time, to let Lumio install apps. On a
-Mac you can turn the check off in Settings → About.
+Lumio checks this page for a new version when it opens, shows what's new and asks before
+installing anything. It installs an update only if it's signed with the developer's key. You can
+turn the check off in Settings → About.
+
+There used to be an Android TV app too. It's discontinued: copies already installed keep working
+but get no more updates.
 
 ## Using the player
-
-On a Mac:
 
 | Key | Does |
 |---|---|
@@ -74,10 +62,6 @@ Right-click a channel to favorite, rename or hide it, add it to a group, fix its
 choose which provider's copy it uses. The Window menu opens the guide or the player in a window of
 its own.
 
-On a TV, up and down (or the channel buttons) change channel, the number buttons go to a channel,
-OK opens the channel list over the picture, Left shows the channel banner, and holding OK opens
-Multiview and the audio and subtitle choices.
-
 ## Changing accounts or servers
 
 When your subscription ends or your seller gives you a new login, edit the provider in Settings →
@@ -88,10 +72,9 @@ can't match with certainty.
 
 ## Privacy and security
 
-Your provider logins are kept only in the macOS Keychain or the Android Keystore, never in Lumio's
-database, backups or logs. Lumio talks to your providers, the logo and poster hosts they list, and
-GitHub (to check for updates, with nothing about you or your providers in the request). On the Mac
-it runs in the App Sandbox.
+Your provider logins are kept only in the macOS Keychain, never in Lumio's database, backups or
+logs. Lumio talks to your providers, the logo and poster hosts they list, and GitHub (to check for
+updates, with nothing about you or your providers in the request). It runs in the App Sandbox.
 
 Most Xtream providers use plain HTTP, and the Xtream protocol puts your username and password in
 every stream address, so anyone who can watch your network traffic can see them. Only a provider
@@ -102,28 +85,23 @@ that offers HTTPS fixes that.
 - Catch-up, timeshift, recording, and M3U or Stalker playlists aren't supported.
 - Movies and series aren't merged across providers the way live channels are, and there's no
   automatic "next episode".
-- On a Mac, Picture in Picture works only for streams playing through AVPlayer (HLS), and with four
+- Picture in Picture works only for streams playing through AVPlayer (HLS), and with four
   multiview tiles playing for hours, memory use slowly grows (about 2 MB a minute).
-- On a TV, multiview has as many tiles as the TV's video decoder can play at once (2 on some
-  sticks), and there are no extra windows or backups.
 
 ## Licence and credits
 
-Lumio's own code is released under the [MIT licence](LICENSE). The Mac app plays video with
-[MPVKit](https://github.com/mpvkit/MPVKit) ([mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org)),
-the TV app with [Media3](https://developer.android.com/media/media3), and both use
-[GRDB.swift](https://github.com/groue/GRDB.swift). These and every other bundled component keep
-their own licences. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (Mac) and
-[AndroidTV/THIRD-PARTY-NOTICES.md](AndroidTV/THIRD-PARTY-NOTICES.md) (TV) list each one, and the Mac
-file explains how to get the source of the LGPL libraries. Each app also shows its notices under
+Lumio's own code is released under the [MIT licence](LICENSE). It plays video with
+[MPVKit](https://github.com/mpvkit/MPVKit) ([mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org))
+and stores its data with [GRDB.swift](https://github.com/groue/GRDB.swift). These and every other
+bundled component keep their own licences. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists
+each one and explains how to get the source of the LGPL libraries. Lumio also shows them under
 Settings → About.
 
 Lumio isn't affiliated with Xtream Codes or with any IPTV provider.
 
 ## Building it yourself
 
-Lumio is written in Swift (SwiftUI on the Mac); the TV app is Kotlin and Compose, sharing Lumio's
-Swift core. For the Mac app you need Xcode 27 (26.6 also works) and
+Lumio is written in Swift and SwiftUI. You need Xcode 27 (26.6 also works) and
 [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 
 ```bash
@@ -133,14 +111,12 @@ open Mac/Lumio.xcodeproj
 ```
 
 Then choose the IPTVMac scheme and press ⌘R. [Docs/Mac/development.md](Docs/Mac/development.md)
-covers testing, the stream test harness, debugging and releases;
-[AndroidTV/README.md](AndroidTV/README.md) covers building the TV app.
+covers testing, the stream test harness, debugging and releases.
 [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
 | Folder | What it is |
 |---|---|
-| `Shared/` | Code both apps use: providers, sync, the guide, the database, server links, the reconnect logic, and their tests |
+| `Shared/` | The app's core, apart from its interface: providers, sync, the guide, the database, server links, the reconnect logic, and their tests |
 | `Mac/` | The Mac app |
-| `AndroidTV/` | The Android TV and Google TV app |
 | `Tools/` | The test servers, publishing releases, the secrets check |
-| `Docs/` | `Shared/`, `Mac/` and `AndroidTV/` docs, matching the folders above |
+| `Docs/` | `Shared/` and `Mac/` docs, matching the folders above |

@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import IPTVCore
 
-/// Values that don't fit a 32-bit `Int`. Android TV boxes such as the onn 4K Pro run apps as
-/// 32-bit (armv7), where these used to crash or break; on a 64-bit Mac they always passed. Run them
-/// on such a box with `AndroidTV/Tools/run_core_tests.sh armv7`.
+/// Values that don't fit a 32-bit `Int`. The discontinued Android TV app ran as 32-bit (armv7) on
+/// boxes such as the onn 4K Pro, where these used to crash or break; on a 64-bit Mac they always
+/// passed. Kept as checks that the core doesn't assume a 64-bit `Int` for provider numbers.
 @Suite("Numbers too big for 32 bits")
 struct ThirtyTwoBitTests {
     @Test func theGuideSizeLimitIsPositive() {

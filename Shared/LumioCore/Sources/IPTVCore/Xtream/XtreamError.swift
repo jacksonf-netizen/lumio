@@ -116,7 +116,7 @@ extension XtreamError: LocalizedError, CustomStringConvertible {
         return .invalidResponse(String(describing: type(of: error)))
     }
 
-    /// Swift's networking outside Apple platforms (curl, on Android) reports many failures as
+    /// Swift's networking outside Apple platforms (curl, on Linux) reports many failures as
     /// `.unknown`, with curl's own message as the description. This reads that message so those
     /// failures get the same errors as on the Mac: certificate and connection problems become
     /// `cannotConnect` (so a dead server link is noticed), dropped connections `offline`, as

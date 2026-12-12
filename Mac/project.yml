@@ -7,8 +7,7 @@ options:
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
-# The version number comes from version.properties at the top of the repository (shared with the
-# Android TV app).
+# The version number comes from version.properties at the top of the repository.
 configFiles:
   Debug: Config/Version.xcconfig
   Release: Config/Version.xcconfig
@@ -60,7 +59,7 @@ targets:
         RELEASE_TEAM_ID: "WJ9633G98F"
         ENABLE_HARDENED_RUNTIME: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # Lumio's cyan (the app icon's TV, as on Android TV), deep enough for white text on it.
+        # Lumio's cyan (the app icon's TV), deep enough for white text on it.
         # macOS uses it unless the user picked an accent colour of their own in System Settings.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
       configs:

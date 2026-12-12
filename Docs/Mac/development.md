@@ -72,18 +72,15 @@ Mac/                            Everything only the Mac app uses
     Tests/                      Playback tests (some need the harness)
   Tools/                        install.sh, AppIcon/, Release/make_release.sh and sign_app.sh
   build/                        Build output (not committed)
-AndroidTV/                      The Android TV and Google TV app (AndroidTV/README.md)
 Docs/Shared/                    The schema, the core API, the reconnect state machine
 Docs/Mac/                       This guide
-Docs/AndroidTV/                 The Android TV plan and what each phase added
-Tools/StreamHarness/            Fake Xtream provider with fault injection, for testing both apps
-Tools/Release/                  publish.sh (publishes a release of both apps) and sign_update.swift (update signatures)
+Tools/StreamHarness/            Fake Xtream provider with fault injection, for testing the app
+Tools/Release/                  publish.sh (publishes a release) and sign_update.swift (update signatures)
 Tools/check_secrets.py          Secrets check, run before every push
 Mac/Tools/install.sh            Build and install your own copy in /Applications
 Tools/check_secrets.py      Fails if anything git would publish contains a credential
 Mac/Tools/AppIcon/              Icon artwork and the script that builds the icon set
 .github/workflows/mac.yml       Shared and Mac tests and a Release build (when Shared/ or Mac/ change)
-.github/workflows/android.yml   Shared tests on an Android emulator and the APK (Shared/ or AndroidTV/)
 .github/workflows/secrets.yml   Secrets check on every push
 ```
 
@@ -218,7 +215,7 @@ Accounts → Manage Certificates → + → Apple Development; see "Signing" abov
 signing key in your Keychain (below).
 
 1. Test the changes (`swift test`, a smoke run, `Mac/Tools/install.sh` to use it yourself).
-2. In `version.properties` (top of the repository, shared with the Android TV app), bump
+2. In `version.properties` (top of the repository), bump
    `MARKETING_VERSION` (`0.1.0` → `0.2.0`, or `0.1.1` for small fixes) and `CURRENT_PROJECT_VERSION` (+1).
 3. In `CHANGELOG.md`, move the notes under `## Unreleased` into a new `## 0.2.0 — <date>` section.
    Start the section with a one- or two-sentence summary paragraph, then the list. The summary
@@ -226,23 +223,19 @@ signing key in your Keychain (below).
 4. Commit, then run `Tools/Release/publish.sh`.
 
 `publish.sh` refuses to run with uncommitted changes, an existing tag, no changelog section, or
-when neither app's code changed since the last release. It runs the secrets check, builds and
-signs both apps (`Mac/Tools/Release/make_release.sh`, `AndroidTV/Tools/make_release.sh`), tags
-`vX.Y.Z`, pushes, and creates the GitHub release with the `.dmg` (new Mac installs), the `.zip` and
-`.zip.sig` (Mac updates), `Lumio-AndroidTV.apk` and `.apk.sig` (TV installs and updates) and one
-`SHA256SUMS.txt`. The release notes it writes include the install steps for both, the "no
-content, bring your own login" notice, and a hidden marker of the version in which each app last
-changed, so each app only offers the update when there's something new for it. Then it downloads
-the release and checks every file (checksums, both signatures, the APK's certificate and version,
-and that `releases/latest/download/Lumio-AndroidTV.apk` serves it), and deletes the previous
-release, keeping its git tag so its source stays available.
+when the Mac app's code hasn't changed since the last release. It runs the secrets check, builds
+and signs the app (`Mac/Tools/Release/make_release.sh`), tags `vX.Y.Z`, pushes, and creates the
+GitHub release with the `.dmg` (new installs), the `.zip` and `.zip.sig` (updates) and a
+`SHA256SUMS.txt`. The release notes it writes include the install steps, the "no content, bring
+your own login" notice, and a hidden marker of the version in which the app last changed, so it
+only offers the update when there's something new. Then it downloads the release and checks every
+file (checksums and the signature), and deletes the previous release, keeping its git tag so its
+source stays available.
 
 5. Check the update works: let an older copy (or a Debug copy built with an older
-   `MARKETING_VERSION`, kept outside Applications) update itself, and download the new `.dmg`. On
-   the TV emulator, a debug build started with `-e checkUpdates true -e updateTestVersion 0.0.1`
-   asks as if it were older (it can't install the release APK over itself: different key).
+   `MARKETING_VERSION`, kept outside Applications) update itself, and download the new `.dmg`.
 
-**The signing keys.** All three live only in your login Keychain, never in the repository.
+**The signing keys.** Both live only in your login Keychain, never in the repository.
 
 - The update key (Ed25519, made by `swift Tools/Release/sign_update.swift generate`; item "Lumio
   update signing key", account `release`). Its public half is `UPDATE_PUBLIC_KEY` in
@@ -252,13 +245,10 @@ release, keeping its git tag so its source stays available.
   Mac, add the item back with the same name and account.
 - The Apple Development certificate. Xcode can make a new one for the same team at any time,
   so it needs no backup; what must stay the same is the team.
-- The Android APK key (RSA 4096 in a PKCS12 keystore, made by
-  `swift AndroidTV/Tools/apk_signing_key.swift generate`; item "Lumio Android signing key"). Android
-  only installs an update signed with the same key as the installed app, so **if it's lost, no TV
-  can ever update again** and everyone has to uninstall and reinstall. Back it up offline with
-  `swift AndroidTV/Tools/apk_signing_key.swift backup /Volumes/YourUSB` (writes the keystore and a
-  note with its password) and keep the USB stick somewhere safe. Its certificate's SHA-256 is in
-  `AndroidTV/signing-certificate.txt`; the release scripts refuse an APK signed with anything else.
+
+The Keychain also still holds "Lumio Android signing key", for the discontinued Android TV app.
+Nothing uses it now; keep its offline backup if the app might ever come back (installed TVs only
+accept updates signed with it).
 
 `make_release.sh` won't make a release it couldn't sign for the team unless you set
 `ALLOW_ADHOC=1` (for test builds only).

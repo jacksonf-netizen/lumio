@@ -89,7 +89,7 @@ public enum FallbackLadder {
     /// 2. the other format on the same engine (if the provider allows it)
     /// 3. the platform's other engines (AVPlayer only gets HLS for live, or containers it supports
     ///    for VOD). Only engines in `engines` are used; a saved engine the platform doesn't have
-    ///    (an mpv override restored on Android, say) is ignored.
+    ///    is ignored.
     public static func plans(for item: PlaybackItem, defaultEngine: EngineKind = .mpv,
                              defaultFormat: StreamFormat = .ts,
                              engines: [EngineKind] = [.mpv, .avPlayer]) -> [PlaybackPlan] {
