@@ -48,11 +48,12 @@ Mac:
 
 ## Where things stand (2026-12-12)
 
-- 0.5.1 is the latest release (2026-12-12): faster refreshes of big providers, and the first
-  release without an APK. Jackson discontinued the Android TV app the same day to focus on the Mac: `AndroidTV/`, the `IPTVBridge` JSON bridge, its CI and docs were removed (they're in
-  git history up to commit d2336fa). Releases no longer carry an APK, and `publish.sh` writes only
-  `mac=` in the release marker; `UpdateChecker` ignores the `android=` entries of older releases.
-  TVs that have it keep working but get no updates.
+- 0.5.1 is the latest release (2026-12-12): faster refreshes of big providers, and the first release
+  without an APK. Jackson discontinued the Android TV app the same day to focus on the Mac:
+  `AndroidTV/`, the `IPTVBridge` JSON bridge, its CI and docs were removed (they're in git history
+  up to commit d2336fa). Releases no longer carry an APK, and `publish.sh` writes only `mac=` in the
+  release marker; `UpdateChecker` ignores the `android=` entries of older releases. TVs that have it
+  keep working but get no updates.
 - The refresh speed-up: the search index is rebuilt once per bulk store, and `CatalogRelinker`
   cleans each name only when needed, once. Time such changes in a release build and include the
   whole store (55,000 channels with favorites: 40.7 s in 0.5.0, 0.44 s in 0.5.1).
