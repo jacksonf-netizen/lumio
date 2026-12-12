@@ -8,9 +8,15 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
-- Refreshing a big provider is much faster. Storing its lists rebuilds the search index once
-  instead of row by row, and matching your favourites to a renumbered provider cleans up each
-  name once instead of about ten times (55,000 channels: 38 s down to 0.1 s).
+## 0.5.1 — 2026-12-12
+
+Refreshing a big provider is much faster, above all once you have favorites: with 55,000 channels,
+updating the channel list takes under a second instead of about 40.
+
+- Every refresh checks that your favorites, recents and renamed channels still point at the right
+  channels. With a big provider that check took most of a minute; now it's almost instant. If the
+  provider has renumbered its channels, it takes about 4 seconds instead of 30.
+- A new provider's channels and movies are stored in about half the time.
 - The Android TV app is discontinued. Releases no longer include it; copies already installed on
   TVs keep working but aren't offered updates.
 
