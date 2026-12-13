@@ -48,7 +48,10 @@ Mac:
 
 ## Where things stand (2026-12-13)
 
-- 0.7.0 is the latest release (2026-12-13): a sidebar of buttons (`Root/Sidebar.swift`) with the
+- 0.7.1 is the latest release (2026-12-13): Refresh All shows each step and what changed
+  (`RefreshSummary` in the core; `SyncEvent.finished` carries the report). Some of Jackson's channels
+  are named after the current matchup, so refreshed names matter to Jackson.
+- 0.7.0 (2026-12-13) brought a sidebar of buttons (`Root/Sidebar.swift`) with the
   search box and favorite channels in it, chosen by Jackson from three drawings; Recents is top left
   and the opening page; Lumio's blue whenever nothing is selected.
 - 0.6.0 (2026-12-13) brought the "room light" look (the window takes its color from what's selected;
