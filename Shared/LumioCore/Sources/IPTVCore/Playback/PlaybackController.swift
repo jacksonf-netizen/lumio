@@ -129,7 +129,7 @@ public final class PlaybackController {
     @ObservationIgnored private var reached: Double?
 
     private enum Input: Sendable {
-        case engine(EngineEvent.Kind)
+        case engine(EngineEvent, from: EngineKind)
         case tick
         case network(Bool)
         case sleep
@@ -444,8 +444,10 @@ public final class PlaybackController {
         while let input = await mailbox.next() {
             if Task.isCancelled { return .cancelled }
             switch input {
-            case .engine(let event):
-                switch event {
+            case .engine(let event, let kind):
+                // A report about an earlier stream can still be waiting in the inbox.
+                guard kind == plan.engine, event.loadID == loadID else { continue }
+                switch event.kind {
                 case .playing:
                     lastProgressAt = clock.now()
                     if playingSince == nil {
@@ -560,9 +562,10 @@ public final class PlaybackController {
         return target
     }
 
-    private func receive(_ event: EngineEvent, from kind: EngineKind) {
+    /// (Not private so tests can send reports back to back.)
+    func receive(_ event: EngineEvent, from kind: EngineKind) {
         guard let currentLoad, currentLoad.kind == kind, currentLoad.id == event.loadID else { return }
-        inbox?.post(.engine(event.kind))
+        inbox?.post(.engine(event, from: kind))
     }
 
     private func stopEngine() async {

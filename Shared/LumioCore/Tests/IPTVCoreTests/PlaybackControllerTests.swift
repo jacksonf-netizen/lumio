@@ -105,6 +105,22 @@ struct PlaybackControllerTests {
         await controller.stop()
     }
 
+    /// The second report is still waiting when the stream is reopened; it's about the old one.
+    @Test func aLeftoverReportDoesntCloseTheNextStream() async throws {
+        let world = PlaybackWorld()
+        let controller = world.makeController()
+        controller.play(TestItems.live())
+        #expect(await world.run(until: { controller.phase == .playing }))
+        let engine = try #require(world.engine(.mpv))
+        for _ in 0..<3 {
+            controller.receive(EngineEvent(loadID: engine.loadID, .failed(EngineFailure(.network))), from: .mpv)
+        }
+        await world.run(seconds: 20)
+        #expect(engine.loads.count == 2)
+        #expect(controller.phase == .playing)
+        await controller.stop()
+    }
+
     @Test func fallsBackThroughFormatsThenEngines() async throws {
         let world = PlaybackWorld()
         world.scripts[.mpv] = [.fail(EngineFailure(.network))]

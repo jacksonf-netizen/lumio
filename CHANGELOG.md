@@ -19,6 +19,7 @@ offers the update. The list below it appears on the release page.
 - Fixed: a movie or episode that lost its connection, or was playing when the Mac went to sleep, went
   back to where you'd opened it. It now goes on from where it was.
 - Fixed: starting a channel right after closing the player could leave nothing playing.
+- Fixed: after a dropped connection, a channel could be reopened twice instead of once.
 - Fixed: a favorite could move to another channel of the same name when many of a provider's channels
   have names like "HD" or "#####".
 - Fixed: a channel could be missing when a provider's guide IDs looked like Lumio's own names for
