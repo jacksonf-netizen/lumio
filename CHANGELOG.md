@@ -8,6 +8,12 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+- Live TV is quicker with a big provider. With 55,000 channels, All Channels opens in about 0.2 s
+  instead of 0.65, and the channel filter keeps up with your typing (under 2 ms a letter instead
+  of 60).
+- Watching a channel no longer makes Live TV and the guide reload their whole channel list; only
+  Recently Watched updates.
+
 ## 0.5.1 — 2026-12-12
 
 Refreshing a big provider is much faster, above all once you have favorites: with 55,000 channels,

@@ -366,6 +366,7 @@ public enum SmokeTest {
         await imageSafety(state: state, harness: harness, t: t)
         await vod(state: state, providerID: provider.id, t: t)
         await libraryPages(state: state, t: t)
+        await watchingReloadsOnlyRecents(state: state, t: t)
         await regions(state: state, t: t)
         sidebarSections(state: state, t: t)
         await settingsTabs(state: state, t: t)
@@ -620,6 +621,40 @@ public enum SmokeTest {
         }
         UserDefaults.standard.set("providers", forKey: "settingsTab")
         log("\(t()) settings tabs: general and content saved")
+    }
+
+    /// Watching a channel updates Recently Watched wherever it's shown, without reloading the other
+    /// lists (slow with a big provider); and the filter field shows the matching channels.
+    private static func watchingReloadsOnlyRecents(state: AppState, t: () -> String) async {
+        let live = state.live, group = live.selectedGroupID
+        let all = (try? await state.liveCatalog.allChannels()) ?? []
+        guard let first = all.first, let last = all.last, first.id != last.id else { return log("FAIL watching needs 2 channels") }
+        func watch(_ channel: ChannelListItem) async {
+            try? await state.library.recordPlayed(providerID: channel.providerID, kind: .channel, itemID: String(channel.streamID))
+        }
+        try? await state.library.clearRecents([.channel])
+        await watch(first)
+        state.section = .recents
+        let opened = await waitFor(5) { findGrid(in: NSApp.windows)?.channels.map(\.id) == [first.id] }
+        live.selectedGroupID = "recents"
+        _ = await waitFor(5) { live.channels.map(\.id) == [first.id] }
+        try? await Task.sleep(for: .seconds(1)) // earlier changes settle
+        let lists = live.libraryVersion
+        await watch(last)
+        let wanted = [last.id, first.id]
+        let page = await waitFor(5) { findGrid(in: NSApp.windows)?.channels.map(\.id) == wanted }
+        let list = await waitFor(5) { live.channels.map(\.id) == wanted }
+        try? await Task.sleep(for: .seconds(1))
+        let quiet = live.libraryVersion == lists
+        log("\(t()) \(opened && page && list && quiet ? "" : "FAIL ")watching a channel: recents page=\(opened && page) recents group=\(list) other lists left alone=\(quiet)")
+
+        live.selectedGroupID = "all"
+        _ = await waitFor(5) { live.channels.count == all.count }
+        live.searchText = last.name.lowercased()
+        let found = live.visibleChannels.contains { $0.id == last.id } && live.visibleChannels.allSatisfy { $0.name.localizedCaseInsensitiveContains(last.name) }
+        live.searchText = ""
+        log("\(t()) \(found && live.visibleChannels == live.channels ? "" : "FAIL ")filter field finds \(last.name)")
+        live.selectedGroupID = group
     }
 
     /// Recents and Favorites pages: newest first, removing, and drag-to-reorder.

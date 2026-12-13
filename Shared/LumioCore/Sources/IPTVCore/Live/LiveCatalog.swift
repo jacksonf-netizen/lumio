@@ -75,18 +75,28 @@ public struct LiveCatalog: Sendable {
 
     // MARK: Changes
 
-    /// Tables whose changes can change the Live TV lists: sync, edits, matching, favorites, recents,
-    /// custom groups and hidden regions (a setting).
-    public static let listTables = [
-        "channel", "category", "channelOverride", "categoryOverride", "favorite", "recentItem",
+    /// Tables whose changes can change the Live TV lists: sync, edits, matching, favorites, custom
+    /// groups and hidden regions (a setting). Not `recentItem`: every channel watched writes there,
+    /// and reloading a big provider's whole list for that is wasted work (see `observeRecentChanges`).
+    static let listTables = [
+        "channel", "category", "channelOverride", "categoryOverride", "favorite",
         "customGroup", "customGroupMember", "logicalChannelMember", "provider", "logicalEPGOverride",
         "epgMappingOverride", "setting",
     ]
 
-    /// Calls `onChange` (on a database thread) after every change that can change the Live TV lists.
-    /// Keep the returned value for as long as the calls are wanted.
-    public func observeListChanges(tables: [String] = listTables,
-                                   _ onChange: @escaping @Sendable () -> Void) -> AnyDatabaseCancellable {
+    /// Calls `onChange` (on a database thread) after every change that can change the Live TV lists,
+    /// other than Recently Watched. Keep the returned value for as long as the calls are wanted.
+    public func observeListChanges(_ onChange: @escaping @Sendable () -> Void) -> AnyDatabaseCancellable {
+        observe(Self.listTables, onChange)
+    }
+
+    /// Calls `onChange` (on a database thread) when Recently Watched changes: something was watched
+    /// or removed. Only that list needs reloading.
+    public func observeRecentChanges(_ onChange: @escaping @Sendable () -> Void) -> AnyDatabaseCancellable {
+        observe(["recentItem"], onChange)
+    }
+
+    private func observe(_ tables: [String], _ onChange: @escaping @Sendable () -> Void) -> AnyDatabaseCancellable {
         DatabaseRegionObservation(tracking: tables.map { Table($0) })
             .start(in: database.writer, onError: { error in
                 Log.app.error("Live TV observation failed: \(String(describing: error), privacy: .public)")
@@ -189,7 +199,7 @@ public struct LiveCatalog: Sendable {
             let regionHidden = try regionHiddenCategoryKeys(db)
             let hiddenCategories = includeHidden ? regionHidden : try hiddenCategoryKeys(db).union(regionHidden)
             if !hiddenCategories.isEmpty {
-                rows.removeAll { hiddenCategories.contains("\($0.channel.providerID.rawValue)|\($0.channel.categoryID ?? "")") }
+                rows.removeAll { hiddenCategories.contains("\($0.providerID.rawValue)|\($0.categoryID ?? "")") }
             }
         case .category:
             guard !group.categories.isEmpty else { return [] }
@@ -227,15 +237,43 @@ public struct LiveCatalog: Sendable {
 
     // MARK: Building rows
 
+    /// What a list needs of one provider's channel. "All Channels" reads one for every channel, so
+    /// it holds only that, and is filled from the columns directly: decoding a whole `Channel` record
+    /// for each took most of the time with 55,000 channels.
     struct ChannelRow {
-        var channel: Channel
+        var providerID: ProviderID
+        var streamID: Int
+        var number: Int?
+        var name: String
+        var logoURL: URL?
+        var epgChannelID: String?
+        var categoryID: String?
+        var hasCatchup: Bool
         var logicalID: String
         var priority: Int
-        var override: ChannelOverride?
-        /// The merged channel's name and logo (read in the same query: loading every logical
-        /// channel for each request took seconds with 55,000 channels on a TV box).
-        var logicalName: String? = nil
-        var logicalLogo: URL? = nil
+        var isHidden: Bool
+        var customName: String?
+        /// The merged channel's name and logo (the logo only when this channel has none).
+        var logicalName: String?
+        var logicalLogo: URL?
+
+        /// In the order of `channelRows`' SELECT.
+        init(_ row: Row) {
+            providerID = ProviderID(row[0] as String)
+            streamID = row[1]
+            number = row[2]
+            name = row[3]
+            logoURL = (row[4] as String?).flatMap(URL.init(string:))
+            epgChannelID = row[5]
+            categoryID = row[6]
+            hasCatchup = row[7]
+            logicalID = row[8]
+            priority = row[9]
+            isHidden = row[10] ?? false
+            customName = row[11]
+            logicalName = row[12]
+            logicalLogo = logoURL == nil ? (row[13] as String?).flatMap(URL.init(string:)) : nil
+        }
     }
 
     /// Per-query lookups shared by all rows.
@@ -256,11 +294,9 @@ public struct LiveCatalog: Sendable {
     static func channelRows(_ db: Database, where condition: String, arguments: StatementArguments,
                             filter: ProviderFilter) throws -> [ChannelRow] {
         let sql = """
-            SELECT c.*, COALESCE(m.logicalChannelID, 'solo:' || c.providerID || ':' || c.streamID) AS lid,
-                   lc.name AS lName, lc.logoURL AS lLogo,
-                   p.priority AS ppriority,
-                   o.isHidden AS oHidden, o.customName AS oName, o.sortIndex AS oSort, o.engine AS oEngine,
-                   o.preferredFormat AS oFormat
+            SELECT c.providerID, c.streamID, c.number, c.name, c.logoURL, c.epgChannelID, c.categoryID, c.tvArchive,
+                   COALESCE(m.logicalChannelID, 'solo:' || c.providerID || ':' || c.streamID), p.priority,
+                   o.isHidden, o.customName, lc.name, lc.logoURL
             FROM channel c
             JOIN provider p ON p.id = c.providerID AND p.isEnabled
             LEFT JOIN logicalChannelMember m ON m.providerID = c.providerID AND m.streamID = c.streamID
@@ -271,56 +307,56 @@ public struct LiveCatalog: Sendable {
             """
         var allArguments = arguments
         allArguments += filter.sqlArguments
-        return try Row.fetchAll(db, sql: sql, arguments: allArguments).map { row in
-            let channel = try Channel(row: row)
-            let hasOverride = row["oHidden"] as Bool? != nil
-            let override = hasOverride ? ChannelOverride(
-                providerID: channel.providerID, streamID: channel.streamID, isHidden: row["oHidden"] ?? false,
-                customName: row["oName"], sortIndex: row["oSort"],
-                engine: (row["oEngine"] as String?).flatMap(EngineKind.init(rawValue:)),
-                preferredFormat: (row["oFormat"] as String?).flatMap(StreamFormat.init(rawValue:))) : nil
-            return ChannelRow(channel: channel, logicalID: row["lid"], priority: row["ppriority"], override: override,
-                              logicalName: row["lName"], logicalLogo: (row["lLogo"] as String?).flatMap(URL.init(string:)))
-        }
+        var rows: [ChannelRow] = []
+        let cursor = try Row.fetchCursor(db, sql: sql, arguments: allArguments)
+        while let row = try cursor.next() { rows.append(ChannelRow(row)) }
+        return rows
     }
 
     /// One row per logical channel, keeping the first (best-ordered) source as the primary.
     static func collapse(_ rows: [ChannelRow], context: Context, includeHidden: Bool, keepOrder: Bool = true) -> [ChannelListItem] {
-        var order: [String] = []
-        var grouped: [String: [ChannelRow]] = [:]
+        var grouped: [[ChannelRow]] = []
+        var position: [String: Int] = [:]
+        grouped.reserveCapacity(rows.count)
+        position.reserveCapacity(rows.count)
         for row in rows {
-            if grouped[row.logicalID] == nil { order.append(row.logicalID) }
-            grouped[row.logicalID, default: []].append(row)
+            if let index = position[row.logicalID] {
+                grouped[index].append(row)
+            } else {
+                position[row.logicalID] = grouped.count
+                grouped.append([row])
+            }
         }
+        func key(_ row: ChannelRow) -> String { "\(row.providerID.rawValue)|\(row.streamID)" }
+
         var items: [ChannelListItem] = []
-        items.reserveCapacity(order.count)
-        for id in order {
-            guard let members = grouped[id], let primary = members.first else { continue }
-            let hidden = primary.override?.isHidden ?? false
-            if hidden && !includeHidden { continue }
-            let channel = primary.channel
-            let byPriority = members.sorted { $0.priority < $1.priority }
-            let logicalName = members.lazy.compactMap(\.logicalName).first
-            let logicalLogo = members.lazy.compactMap(\.logicalLogo).first
-            let name = primary.override?.customName ?? logicalName ?? ChannelMatcher.displayName(channel.name)
+        items.reserveCapacity(grouped.count)
+        for members in grouped {
+            let primary = members[0]
+            if primary.isHidden && !includeHidden { continue }
+            let id = primary.logicalID
+            let byPriority = members.count == 1 ? members : members.sorted { $0.priority < $1.priority }
+            let providers = byPriority.map(\.providerID)
+            let name = primary.customName ?? members.lazy.compactMap(\.logicalName).first ?? ChannelMatcher.displayName(primary.name)
 
             var epg: EPGRef?
             if let override = context.logicalEPG[id] {
                 epg = EPGRef(epgID: override.epgID, providers: [override.epgProviderID])
-            } else if let mapping = members.lazy.compactMap({ context.mappings["\($0.channel.providerID.rawValue)|\($0.channel.streamID)"] }).first {
+            } else if !context.mappings.isEmpty, let mapping = members.lazy.compactMap({ context.mappings[key($0)] }).first {
                 epg = EPGRef(epgID: mapping.epgID, providers: [mapping.epgProviderID])
-            } else if let epgID = byPriority.lazy.compactMap(\.channel.epgChannelID).first {
-                epg = EPGRef(epgID: epgID, providers: byPriority.map(\.channel.providerID))
+            } else if let epgID = byPriority.lazy.compactMap(\.epgChannelID).first {
+                epg = EPGRef(epgID: epgID, providers: providers)
             }
 
             items.append(ChannelListItem(
-                id: id, name: name, logoURL: channel.logoURL ?? logicalLogo ?? members.lazy.compactMap(\.channel.logoURL).first,
-                number: channel.number, providerID: channel.providerID, streamID: channel.streamID,
-                sourceProviders: byPriority.map(\.channel.providerID).uniqued(),
+                id: id, name: name,
+                logoURL: primary.logoURL ?? primary.logicalLogo ?? members.lazy.compactMap(\.logoURL).first,
+                number: primary.number, providerID: primary.providerID, streamID: primary.streamID,
+                sourceProviders: providers.count == 1 ? providers : providers.uniqued(),
                 epg: epg,
-                isFavorite: members.contains { context.favorites.contains("\($0.channel.providerID.rawValue)|\($0.channel.streamID)") },
-                isHidden: hidden,
-                hasCatchup: members.contains { $0.channel.tvArchive }))
+                isFavorite: !context.favorites.isEmpty && members.contains { context.favorites.contains(key($0)) },
+                isHidden: primary.isHidden,
+                hasCatchup: members.contains(where: \.hasCatchup)))
         }
         return items
     }

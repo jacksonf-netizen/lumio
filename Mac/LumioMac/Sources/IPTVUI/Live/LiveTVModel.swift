@@ -17,14 +17,26 @@ final class LiveTVModel {
     var selectedGroupID: ChannelGroup.ID? = "all" {
         didSet { if selectedGroupID != oldValue { reloadChannels() } }
     }
-    private(set) var channels: [ChannelListItem] = []
+    private(set) var channels: [ChannelListItem] = [] {
+        didSet {
+            nameFilter = nil
+            updateVisibleChannels()
+        }
+    }
+    /// `channels`, or those matching the filter field. Kept, not worked out when read: views read it
+    /// often (for every now/next update, say), and a list can hold tens of thousands of channels.
+    private(set) var visibleChannels: [ChannelListItem] = []
     var selectedChannelID: ChannelListItem.ID? {
         didSet { if selectedChannelID != oldValue { selectionChanged() } }
     }
-    var searchText = ""
+    var searchText = "" {
+        didSet { if searchText != oldValue { updateVisibleChannels() } }
+    }
     private(set) var isLoading = false
-    /// Bumped whenever favorites, recents or the channel lineup change, for pages that list them.
+    /// Bumped whenever favorites or the channel lineup change, for pages that list them.
     private(set) var libraryVersion = 0
+    /// Bumped whenever Recently Watched changes (every channel watched), for pages that list it.
+    private(set) var recentsVersion = 0
     /// Now/next per EPG reference, filled lazily for rows on screen.
     private(set) var nowNext: [EPGRef: NowNext] = [:]
     /// Whether the preview pane plays the selected channel.
@@ -37,10 +49,14 @@ final class LiveTVModel {
     var selectedGroup: ChannelGroup? { groups.first { $0.id == selectedGroupID } }
     var selectedChannel: ChannelListItem? { channels.first { $0.id == selectedChannelID } }
 
-    var visibleChannels: [ChannelListItem] {
-        let query = searchText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return channels }
-        return channels.filter { $0.name.localizedCaseInsensitiveContains(query) || $0.number.map(String.init) == query }
+    private func updateVisibleChannels() {
+        guard !searchText.trimmingCharacters(in: .whitespaces).isEmpty else {
+            visibleChannels = channels
+            return
+        }
+        let filter = nameFilter ?? ChannelNameFilter(channels)
+        nameFilter = filter
+        visibleChannels = filter.matching(searchText)
     }
 
     weak var state: AppState?
@@ -49,8 +65,12 @@ final class LiveTVModel {
     @ObservationIgnored let guide: GuideRepository
     @ObservationIgnored let library: LibraryRepository
     @ObservationIgnored let hub: PlayerHub
+    /// `channels` made ready to filter, from the first thing typed until the list changes.
+    @ObservationIgnored private var nameFilter: ChannelNameFilter?
     @ObservationIgnored private var observation: AnyDatabaseCancellable?
+    @ObservationIgnored private var recentsObservation: AnyDatabaseCancellable?
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
+    @ObservationIgnored private var recentsTask: Task<Void, Never>?
     @ObservationIgnored private var channelTask: Task<Void, Never>?
     @ObservationIgnored private var pendingNowNext: Set<EPGRef> = []
     @ObservationIgnored private var nowNextTask: Task<Void, Never>?
@@ -81,6 +101,12 @@ final class LiveTVModel {
                 MainActor.assumeIsolated { self?.scheduleReload() }
             }
         }
+        // Watching a channel only changes Recently Watched, so only that list reloads.
+        recentsObservation = catalog.observeRecentChanges { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.scheduleRecentsReload() }
+            }
+        }
         // Programme data changes after guide imports: refresh now/next.
         guideObservation = catalog.observeGuideChanges { [weak self] in
             DispatchQueue.main.async {
@@ -100,6 +126,16 @@ final class LiveTVModel {
             guard !Task.isCancelled else { return }
             self?.libraryVersion += 1
             self?.reloadGroups()
+        }
+    }
+
+    private func scheduleRecentsReload() {
+        recentsTask?.cancel()
+        recentsTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self else { return }
+            recentsVersion += 1
+            if selectedGroup?.kind == .recents { reloadChannels() }
         }
     }
 

@@ -55,6 +55,9 @@ final class GuideModel: GuideGridDataSource {
 
     var groups: [ChannelGroup] { state.live.groups }
 
+    /// Whether the channels listed are Recently Watched, which changes with every channel watched.
+    var showsRecents: Bool { scope.fixedGroup.map { $0.kind == .recents } ?? (groupID == "recents") }
+
     func reloadChannels() {
         // Fixed lists don't wait for the group list to load (Recents is the first page shown).
         let group = scope.fixedGroup
@@ -272,6 +275,7 @@ private struct GuideContent: View {
         }
         .onChange(of: state.live.filter) { model.reloadChannels() }
         .onChange(of: state.live.libraryVersion) { model.reloadChannels() }
+        .onChange(of: state.live.recentsVersion) { if model.showsRecents { model.reloadChannels() } }
         .onChange(of: state.providers.syncing.isEmpty) { _, idle in if idle { model.invalidate() } }
     }
 
