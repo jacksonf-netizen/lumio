@@ -368,7 +368,6 @@ struct DetailScaffold<Content: View, Below: View>: View {
             .padding(.bottom, 24)
         }
         .fadesUnderToolbar()
-        .onAppear { room.follow(name: title, image: poster) }
     }
 }
 

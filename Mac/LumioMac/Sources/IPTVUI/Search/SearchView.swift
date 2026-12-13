@@ -57,6 +57,7 @@ struct SearchView: View {
                 }
             }
         }
+        .lights(state.room, by: RoomSubject(path.last))
         .onAppear { focused = true }
         .task(id: query) {
             let text = query

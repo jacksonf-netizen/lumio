@@ -58,6 +58,7 @@ struct VODHomeView: View {
                 }
             }
         }
+        .lights(state.room, by: RoomSubject(path.last))
         .task(id: "\(filter)") { await load() }
         .task(id: search) {
             guard !search.isEmpty else { return }
@@ -131,19 +132,12 @@ struct VODHomeView: View {
         }
         .fadesUnderToolbar()
         .task(id: feature) { await loadFeature() }
-        // Back from a movie's page, which lit the room in its own color.
-        .onAppear { lightRoom() }
     }
 
     /// Something to carry on with, or else the newest arrival that has a picture.
     private func chooseFeature() {
         feature = recents.first(where: \.canResume).map(VODFeature.resume)
             ?? (recent.first { $0.posterURL != nil } ?? recent.first).map(VODFeature.new)
-        lightRoom()
-    }
-
-    private func lightRoom() {
-        if let feature { state.room.follow(name: feature.title, image: feature.poster) }
     }
 
     /// Only a movie's own details have its wide picture, so this asks the provider for that one movie.

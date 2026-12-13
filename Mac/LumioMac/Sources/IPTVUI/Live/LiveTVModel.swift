@@ -218,18 +218,11 @@ final class LiveTVModel {
     // MARK: Selection and preview
 
     private func selectionChanged() {
-        lightRoom()
         guard previewEnabled, let channel = selectedChannel,
               state?.isPlayerPresented != true,
               let item = try? environment.items.liveItem(providerID: channel.providerID, streamID: channel.streamID)
         else { return }
         hub.playPreview(item)
-    }
-
-    /// Lights the window in the selected channel's color.
-    func lightRoom() {
-        guard let channel = selectedChannel else { return }
-        state?.room.follow(name: channel.name, image: channel.logoURL)
     }
 
     func watchSelected() {
