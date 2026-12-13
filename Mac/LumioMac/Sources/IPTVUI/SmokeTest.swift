@@ -89,15 +89,19 @@ public enum SmokeTest {
                 if let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
                    let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution]) {
                     save(NSBitmapImageRep(cgImage: image), to: FileManager.default.temporaryDirectory.appendingPathComponent("smoke-screen.png"))
-                    // `-visit "630,520 sidebar:1 channel:3 settings"`: then click there in the window
-                    // (from its top left), pick that row of the sidebar or the channel list (lists
-                    // ignore clicks while another app is in front), or open that section, with a
-                    // picture after each (smoke-visit-1…).
+                    // `-visit "630,520 channel:3 star:3 find:golden settings"`: then click there in the
+                    // window (from its top left), pick that row of the channel list (lists ignore
+                    // clicks while another app is in front), star that channel, search, or open that
+                    // section, with a picture after each (smoke-visit-1…).
                     for (index, step) in (UserDefaults.standard.string(forKey: "visit") ?? "").split(separator: " ").enumerated() {
                         if let section = SidebarItem(rawValue: String(step)) {
                             state.section = section
-                        } else if let row = step.split(separator: ":").last.flatMap({ Int($0) }), step.contains(":") {
-                            pick(row: row, sidebar: step.hasPrefix("sidebar"), in: window)
+                        } else if let text = step.wholeMatch(of: /find:(.*)/)?.1 {
+                            state.searchText = String(text)
+                        } else if let row = step.wholeMatch(of: /channel:(\d+)/).flatMap({ Int($0.1) }) {
+                            pick(row: row, in: window)
+                        } else if let row = step.wholeMatch(of: /star:(\d+)/).flatMap({ Int($0.1) }), state.live.channels.indices.contains(row) {
+                            state.live.toggleFavorite(state.live.channels[row])
                         } else {
                             click(step, in: window)
                         }
@@ -278,6 +282,9 @@ public enum SmokeTest {
         func t() -> String { String(format: "%5.1fs", Date().timeIntervalSince(started)) }
         try? await Task.sleep(for: .seconds(1))
         log("\(t()) \(state.section == .recents ? "" : "FAIL ")opens on \(state.section.rawValue)")
+        // The sidebar's search box is the window's first text field; keys are for the page, not for it.
+        let typing = NSApp.windows.contains { $0.firstResponder is NSText }
+        log("\(t()) \(typing ? "FAIL " : "")search box has the keyboard at launch=\(typing)")
 
         // 1. Provider
         let service = state.environment.providers
@@ -1125,10 +1132,10 @@ public enum SmokeTest {
         }
     }
 
-    private static func pick(row: Int, sidebar: Bool, in window: NSWindow) {
+    private static func pick(row: Int, in window: NSWindow) {
         func tables(in view: NSView) -> [NSTableView] { ((view as? NSTableView).map { [$0] } ?? []) + view.subviews.flatMap(tables) }
         let found = window.contentView.map(tables) ?? []
-        guard let table = found.first(where: { ($0 is NSOutlineView) == sidebar }), row < table.numberOfRows else { return log("no row \(row)") }
+        guard let table = found.first(where: { !($0 is NSOutlineView) }), row < table.numberOfRows else { return log("no row \(row)") }
         table.selectRowIndexes([row], byExtendingSelection: false)
     }
 
