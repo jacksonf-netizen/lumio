@@ -19,6 +19,28 @@ struct ProvidersView: View {
         }
     }
 
+    /// Says what it's doing: "Refreshing…" while anything refreshes, then "Refreshed" for a moment.
+    private var refreshAllButton: some View {
+        Button { model.refreshAll() } label: {
+            HStack(spacing: 5) {
+                if model.isSyncing {
+                    ProgressView().controlSize(.mini)
+                    Text("Refreshing…")
+                } else if let notice = model.notice, !notice.summary.failed {
+                    Image(systemName: "checkmark")
+                    Text("Refreshed")
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                    Text("Refresh All")
+                }
+            }
+        }
+        // Not disabled while it works: greyed out, "Refreshing…" was hard to see.
+        .allowsHitTesting(!model.isSyncing)
+        .disabled(!model.providers.contains(where: \.isEnabled))
+        .help("Gets the current channels, channel names, movies, series and guide from your providers (⇧⌘R)")
+    }
+
     var body: some View {
         Form {
             Section {
@@ -32,6 +54,7 @@ struct ProvidersView: View {
                             links: model.links[provider.id] ?? [],
                             status: model.status[provider.id],
                             syncStep: model.syncing[provider.id],
+                            result: model.results[provider.id],
                             setEnabled: { enabled in Task { await model.setEnabled(enabled, for: provider) } },
                             refresh: { model.refresh(provider) },
                             edit: { editor = .edit(provider) },
@@ -46,9 +69,7 @@ struct ProvidersView: View {
                     Text("Providers")
                     Spacer()
                     if !model.providers.isEmpty {
-                        Button("Refresh All", systemImage: "arrow.clockwise") { model.refreshAll() }
-                            .labelStyle(.titleAndIcon)
-                            .disabled(model.isSyncing)
+                        refreshAllButton
                     }
                     Button("Add Provider…", systemImage: "plus") { editor = .add }
                         .labelStyle(.titleAndIcon)
@@ -91,6 +112,7 @@ private struct ProviderRow: View {
     let links: [ServerLink]
     let status: ProviderStatus?
     let syncStep: String?
+    let result: RefreshResult?
     let setEnabled: @MainActor @Sendable (Bool) -> Void
     let refresh: () -> Void
     let edit: () -> Void
@@ -142,13 +164,28 @@ private struct ProviderRow: View {
                         .lineLimit(3)
                         .textSelection(.enabled)
                 }
+                // What the last refresh did. (A failed one is explained above.)
+                if syncStep == nil, let result, !result.summary.failed {
+                    let time = result.time.formatted(date: .omitted, time: .shortened)
+                    Label {
+                        Text("Refreshed at \(time): \(result.summary.text)")
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                    .font(.caption)
+                }
             }
             Spacer()
             Toggle("Enabled", isOn: Binding(get: { provider.isEnabled }, set: { setEnabled($0) }))
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .help(provider.isEnabled ? "Disable this provider" : "Enable this provider")
-            Button(action: refresh) { Image(systemName: "arrow.clockwise") }
+            Button(action: refresh) {
+                // The arrow keeps its place, so the buttons beside it don't move.
+                Image(systemName: "arrow.clockwise")
+                    .opacity(syncStep == nil ? 1 : 0)
+                    .overlay { if syncStep != nil { ProgressView().controlSize(.mini) } }
+            }
                 .buttonStyle(.borderless)
                 .disabled(syncStep != nil || !provider.isEnabled)
                 .help("Refresh now")

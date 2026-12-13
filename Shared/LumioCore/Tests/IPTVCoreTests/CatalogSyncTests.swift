@@ -222,6 +222,30 @@ struct CatalogSyncTests {
         #expect(!text.contains("pass"))
     }
 
+    /// Event channels are named after the match, so a refresh must bring the new name to the list
+    /// (and keep the star).
+    @Test func aRenamedChannelShowsItsNewNameAndKeepsItsStar() async throws {
+        func streams(_ name: String) -> String {
+            #"[{"num":1,"name":"US: \#(name)","stream_type":"live","stream_id":901,"category_id":"1"},"#
+                + #"{"num":2,"name":"US: ESPN","stream_type":"live","stream_id":902,"category_id":"1"}]"#
+        }
+        transportA.set("get_live_streams", body: streams("EVENT 1 | Duke vs North Carolina"))
+        await service.refresh(providerA.id, parts: .catalog)
+        let live = LiveCatalog(database: database)
+        let all = ChannelGroup(id: "all", name: "All Channels", kind: .all)
+        let before = try #require(try await live.channels(in: all).first { $0.streamID == 901 })
+        #expect(before.name == "EVENT 1 | Duke vs North Carolina")
+        try await LibraryRepository(database: database).toggleFavorite(before)
+
+        transportA.set("get_live_streams", body: streams("EVENT 1 | Kansas vs Baylor"))
+        let report = await service.refresh(providerA.id, parts: .catalog)
+        #expect(report.live?.renamed == 1)
+        let after = try #require(try await live.channels(in: all).first { $0.streamID == 901 })
+        #expect(after.name == "EVENT 1 | Kansas vs Baylor")
+        #expect(after.isFavorite)
+        #expect(await service.refresh(providerA.id, parts: .catalog).live?.renamed == 0)
+    }
+
     @Test func eventsAreStreamedToSubscribers() async throws {
         let events = await service.events()
         let collector = Task { () -> [SyncEvent] in
@@ -236,6 +260,7 @@ struct CatalogSyncTests {
         let seen = await collector.value
         #expect(seen.first == .started(providerA.id))
         #expect(seen.contains(.step(providerA.id, .live)))
-        #expect(seen.last == .finished(providerA.id, error: nil))
+        guard case .finished(providerA.id, let report) = seen.last else { Issue.record("no finish"); return }
+        #expect(report.live?.inserted == 5)
     }
 }

@@ -5,14 +5,11 @@ import IPTVUI
 
 /// "Providers" menu: background refresh on demand.
 struct ProviderCommands: Commands {
-    let environment: AppEnvironment
+    let state: AppState
 
     var body: some Commands {
         CommandMenu("Providers") {
-            Button("Refresh All Providers") {
-                let sync = environment.sync
-                Task.detached(priority: .utility) { await sync.refreshStale(force: true) }
-            }
+            Button("Refresh All Providers") { state.refreshAllProviders() }
             .keyboardShortcut("r", modifiers: [.command, .shift])
         }
     }

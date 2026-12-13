@@ -256,6 +256,15 @@ struct ServerLinkTests {
         #expect(world.active == "b.test")
     }
 
+    /// One address answering says nothing about another one that has since come into use.
+    @Test func anAnswerIsOnlyTrustedForTheAddressThatGaveIt() async throws {
+        let world = try await World(links: "a.test\nb.test", up: ["b.test"])
+        #expect(await world.failover.ensureWorking(world.id) == .switched(to: URL(string: "http://b.test")!))
+        try world.service.repository.setActive(URL(string: "http://a.test")!, for: world.id)
+        #expect(await world.failover.streamFailed(providerID: world.id))
+        #expect(world.active == "b.test")
+    }
+
     @Test func recheckGoesBackUpWhenAHigherLinkReturns() async throws {
         let world = try await World(links: "a.test\nb.test", up: ["b.test"])
         #expect(await world.failover.recheck(world.id) == .switched(to: URL(string: "http://b.test")!))

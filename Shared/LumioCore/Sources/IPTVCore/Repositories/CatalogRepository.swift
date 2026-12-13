@@ -7,6 +7,8 @@ public struct ReplaceStats: Sendable, Equatable {
     public var updated = 0
     public var deleted = 0
     public var unchanged = 0
+    /// Channels (of those updated) whose name changed, such as event channels named after the match.
+    public var renamed = 0
     /// Library entries moved to new IDs, and removed because their ID now means something else.
     public var relinked = 0
     public var unlinked = 0
@@ -73,6 +75,8 @@ public struct CatalogRepository: Sendable {
             try CatalogRelinker.applyToLogicalIDs(plan, providerID: providerID, in: db)
             var stats = try Self.replace(existing: existing, with: channels, key: \.streamID, in: db)
             stats.note(plan)
+            let names = Dictionary(existing.map { ($0.streamID, $0.name) }, uniquingKeysWith: { a, _ in a })
+            stats.renamed = channels.count { channel in names[channel.streamID].map { $0 != channel.name } ?? false }
             return stats
         }
     }

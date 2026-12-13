@@ -33,6 +33,7 @@ struct Sidebar: View {
             VStack(spacing: 0) {
                 SyncActivityIndicator(model: state.providers)
                     .animation(.easeInOut(duration: 0.2), value: state.providers.isSyncing)
+                    .animation(.easeInOut(duration: 0.2), value: state.providers.notice)
                 settingsButton
             }
         }
