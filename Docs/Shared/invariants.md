@@ -23,6 +23,7 @@ it's proved. *Random* means nothing was found in the inputs tried: strong eviden
 | Rule | Checked | Broken before 2026-12-12? |
 |---|---|---|
 | Guide dates match the calendar; impossible ones are refused | Every case, each day 1900–2100 | Yes: 31 February was read as 3 March |
+| Text is readable (contrast 7, or 4.5 on colored blocks) in every room color | Every whole-degree hue at four strengths, and random pictures | New rule |
 | Only GitHub's own https pages count as updates | Every case in a table of look-alikes | No |
 | A merged channel never holds one provider twice (unless you linked it) | Random | Yes: a guide ID like `bbc1#2` hid a channel |
 | Every channel is in exactly one group, whatever order they come in | Random | No |
