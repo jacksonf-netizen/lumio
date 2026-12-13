@@ -54,7 +54,6 @@ public enum SettingKey: String, Sendable, CaseIterable {
     case engine
     case bufferPreset
     case stallTimeoutSeconds
-    case hiddenCategoryKinds
     /// Region codes ("UK", "US", …) whose categories are hidden everywhere. `[String]`.
     case hiddenRegions
     /// The user's region merges: provider spelling → region (`["NA": "US"]`). `[String: String]`.

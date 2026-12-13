@@ -141,19 +141,6 @@ public actor ConnectionManager {
         return lease
     }
 
-    /// Like `acquire`, but tries each provider in order and returns the first lease obtained.
-    public func acquireFirstAvailable(_ providerIDs: [ProviderID], purpose: ConnectionPurpose,
-                                      onPreempt: PreemptionHandler? = nil) async throws -> ConnectionLease {
-        // First pass: providers with a genuinely free slot, so we don't preempt needlessly.
-        for id in providerIDs where free(on: id) > 0 {
-            if let lease = try? await acquire(id, purpose: purpose, onPreempt: onPreempt) { return lease }
-        }
-        for id in providerIDs {
-            if let lease = try? await acquire(id, purpose: purpose, onPreempt: onPreempt) { return lease }
-        }
-        throw ConnectionError.noProviderAvailable
-    }
-
     /// Returns the slot. Releasing an unknown or already-released lease is a harmless no-op (a
     /// preempted lease has already been reassigned).
     public func release(_ lease: ConnectionLease) {
@@ -164,10 +151,6 @@ public actor ConnectionManager {
         held[lease.providerID] = list
         log("released", lease)
         notifyChange()
-    }
-
-    public func isHeld(_ lease: ConnectionLease) -> Bool {
-        held[lease.providerID]?.contains { $0.lease.id == lease.id } ?? false
     }
 
     // MARK: Queries
@@ -192,8 +175,6 @@ public actor ConnectionManager {
         for id in Set(limits.keys).union(held.keys) { result[id] = usage(for: id) }
         return result
     }
-
-    public var totalInUse: Int { held.values.reduce(0) { $0 + $1.count } }
 
     /// Suspends until the next change in usage. For UI that shows live connection counts.
     public func waitForChange() async {

@@ -158,8 +158,6 @@ public actor CatalogSyncService {
         for continuation in subscribers.values { continuation.yield(event) }
     }
 
-    public var activeProviderIDs: Set<ProviderID> { Set(running.keys) }
-
     // MARK: Refresh
 
     /// Refreshes one provider. A refresh already running for it is shared, unless `restart` is set

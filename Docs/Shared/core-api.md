@@ -46,9 +46,9 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 |---|---|
 | `CatalogRepository` | Diff-based `replaceCategories/Channels/Movies/Series`, details writes, counts. Only changed rows are written. |
 | `CatalogSyncService` (actor) | `refresh(_:parts:)`, `refreshStale(force:)`, `cancel`, `events()` → `SyncEvent` stream. One refresh per provider at a time. |
-| `EPGImporter` | `importGuide(file:providerID:window:progress:)`: streaming gzip/XML import in batches; `prune`. |
+| `EPGImporter` | `importGuide(file:providerID:window:progress:)`: streaming gzip/XML import in batches. |
 | `XMLTVParser`, `XMLTVStaging` (internal) | SAX parsing; gzip inflate + repair of bare `&`, HTML entities and control characters. |
-| `EPGRepository`, `GuideRepository` | Programme reads for a channel set and time window, applying each provider's time offset; `nowNext`. |
+| `GuideRepository` | Programme reads for a channel set and time window, applying each provider's time offset; `nowNext`. |
 | `EPGKey.normalize` | The single normalisation for EPG ids (trim + lowercase). |
 
 ## Live TV model
@@ -66,7 +66,7 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 
 | Type | Purpose |
 |---|---|
-| `ConnectionManager` (actor) | Slot accounting per provider: `setLimit`, `acquire(_:purpose:onPreempt:)`, `acquireFirstAvailable`, `release`, `usage`, `snapshot`. Previews are preemptible. |
+| `ConnectionManager` (actor) | Slot accounting per provider: `setLimit`, `acquire(_:purpose:onPreempt:)`, `release`, `usage`, `snapshot`. Previews are preemptible. |
 | `SourceSelector` | `rank(_:capacity:)` and `assignTiles(_:capacity:pinned:)` (optimal multiview assignment), `updatedReliability`. |
 | `PlaybackEngine` (protocol, main actor) | `load` → load id, `play`, `pause`, `stop` (closes the stream), `seek`, volume, mute, tracks, `metrics()`, `events`. |
 | `EngineRequest`, `EngineEvent`, `EngineFailure`, `PlaybackMetrics`, `MediaTrack`, `BufferPreset` | Engine inputs and outputs. |

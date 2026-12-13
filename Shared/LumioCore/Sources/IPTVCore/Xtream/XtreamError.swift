@@ -21,14 +21,6 @@ public enum XtreamError: Error, Equatable, Sendable {
     case invalidResponse(String)
     case decoding(String)
     case cancelled
-
-    /// Whether retrying later might succeed without the user changing anything.
-    public var isTransient: Bool {
-        switch self {
-        case .timeout, .offline, .cannotConnect, .server, .rateLimited, .maxConnectionsReached: true
-        default: false
-        }
-    }
 }
 
 extension XtreamError: LocalizedError, CustomStringConvertible {

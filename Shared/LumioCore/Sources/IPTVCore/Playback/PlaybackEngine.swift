@@ -54,13 +54,17 @@ public struct EngineRequest: Sendable, Equatable {
     public var startPosition: Double?
     public var userAgent: String
     public var buffer: BufferPreset
+    /// The login in `url`, for the engine to mask in whatever it logs.
+    public var secrets: [ProviderCredentials]
 
-    public init(url: URL, isLive: Bool, startPosition: Double? = nil, userAgent: String, buffer: BufferPreset = .normal) {
+    public init(url: URL, isLive: Bool, startPosition: Double? = nil, userAgent: String, buffer: BufferPreset = .normal,
+                secrets: [ProviderCredentials] = []) {
         self.url = url
         self.isLive = isLive
         self.startPosition = startPosition
         self.userAgent = HTTPHeader.sanitized(userAgent, fallback: XtreamClient.defaultUserAgent)
         self.buffer = buffer
+        self.secrets = secrets
     }
 }
 

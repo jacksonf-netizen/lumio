@@ -64,16 +64,6 @@ public struct EPGImporter: Sendable {
         }
     }
 
-    /// Deletes programmes that ended before the window, for all providers.
-    @discardableResult
-    public func prune(window: EPGWindow = EPGWindow()) throws -> Int {
-        let cutoff = window.range(around: clock.now()).lowerBound
-        return try database.writer.write { db in
-            try db.execute(sql: "DELETE FROM programme WHERE stop < ?", arguments: [cutoff.timeIntervalSince1970])
-            return db.changesCount
-        }
-    }
-
     // MARK: Implementation (runs on a background queue)
 
     private func runImport(file: URL, providerID: ProviderID, window: EPGWindow, cancel: CancelFlag,

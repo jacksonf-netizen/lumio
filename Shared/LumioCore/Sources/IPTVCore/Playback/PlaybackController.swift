@@ -248,9 +248,6 @@ public final class PlaybackController {
         tracksVersion += 1
     }
 
-    /// Whether this controller currently holds a connection slot.
-    public var holdsConnection: Bool { lease != nil }
-
     // MARK: Session
 
     private func runSession(_ item: PlaybackItem) async {
@@ -428,7 +425,7 @@ public final class PlaybackController {
 
         let request = EngineRequest(url: url, isLive: item.isLive, startPosition: reached ?? item.startPosition,
                                     userAgent: deps.resolver.userAgent(for: plan.source.providerID),
-                                    buffer: settings.buffer)
+                                    buffer: settings.buffer, secrets: credentials)
         let loadID = engine.load(request)
         currentLoad = (plan.engine, loadID)
         if !isRetry { transition(to: .connecting, reason: "open \(plan.description)") }

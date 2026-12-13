@@ -39,7 +39,6 @@ public final class AppState {
     /// Channels the player zaps through (the list the user started playing from), with the
     /// current and previous channel. The rules are the shared core's (ZapList).
     public private(set) var zap = ZapList<ChannelListItem>()
-    public var zapList: [ChannelListItem] { zap.channels }
     public var currentChannel: ChannelListItem? { zap.current }
     public var previousChannel: ChannelListItem? { zap.previous }
     /// Bumped on every channel change so the info banner can show itself.

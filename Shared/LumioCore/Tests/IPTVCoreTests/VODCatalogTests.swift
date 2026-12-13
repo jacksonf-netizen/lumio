@@ -44,21 +44,21 @@ struct VODCatalogTests {
         #expect(try await vod.items(.series).map(\.name) == ["Show"])
     }
 
-    @Test func progressDrivesContinueWatchingAndWatchedState() async throws {
+    @Test func progressDrivesResumingAndWatchedState() async throws {
+        try await library.recordPlayed(providerID: provider.id, kind: .movie, itemID: "1")
+        try await library.recordPlayed(providerID: provider.id, kind: .episode, itemID: "e2")
         try await library.saveProgress(kind: .movie, providerID: provider.id, itemID: "1", position: 600, duration: 6000)
         try await library.saveProgress(kind: .episode, providerID: provider.id, itemID: "e2", position: 120, duration: 2400,
                                        now: Date().addingTimeInterval(10))
-        let continuing = try await vod.continueWatching()
-        #expect(continuing.map(\.itemID) == ["e2", "1"])
-        #expect(continuing[0].title == "Show")
-        #expect(continuing[0].subtitle == "S1 E2 · Ep 2")
-        #expect(continuing[1].progress == 0.1)
+        let movie = try #require(try await vod.recentlyWatched(.movie).first), show = try #require(try await vod.recentlyWatched(.series).first)
+        #expect(show.title == "Show" && show.subtitle == "S1 E2 · Ep 2" && show.canResume)
+        #expect(movie.progress == 0.1 && movie.canResume)
         #expect(try await vod.items(.movie).first { $0.itemID == 1 }?.progress == 0.1)
 
-        // Nearly finished counts as watched and leaves Continue Watching.
+        // Nearly finished counts as watched, and starts over next time.
         try await library.saveProgress(kind: .movie, providerID: provider.id, itemID: "1", position: 5900, duration: 6000)
         #expect(try await vod.progress(kind: .movie, providerID: provider.id, itemID: "1")?.isWatched == true)
-        #expect(try await vod.continueWatching().map(\.itemID) == ["e2"])
+        #expect(try await vod.recentlyWatched(.movie).first?.canResume == false)
     }
 
     @Test func recentlyWatchedListsMoviesAndOneEntryPerSeries() async throws {
