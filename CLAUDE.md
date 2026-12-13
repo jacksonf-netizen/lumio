@@ -48,10 +48,12 @@ Mac:
 
 ## Where things stand (2026-12-13)
 
-- 0.6.0 is the latest release (2026-12-13): the "room light" look (the window takes its color from
-  what's selected; rules in `Docs/Mac/development.md`, "The look"), Live TV groups in a menu above the
-  channels, faster browsing with big providers, and bugs found by property tests
-  (`Docs/Shared/invariants.md`).
+- 0.7.0 is the latest release (2026-12-13): a sidebar of buttons (`Root/Sidebar.swift`) with the
+  search box and favorite channels in it, chosen by Jackson from three drawings; Recents is top left
+  and the opening page; Lumio's blue whenever nothing is selected.
+- 0.6.0 (2026-12-13) brought the "room light" look (the window takes its color from what's selected;
+  rules in `Docs/Mac/development.md`, "The look"), Live TV groups in a menu above the channels, and
+  property tests (`Docs/Shared/invariants.md`).
 - Jackson discontinued the Android TV app on 2026-12-12 to focus on the Mac: `AndroidTV/`, the
   `IPTVBridge` JSON bridge, its CI and docs were removed (they're in git history up to commit
   d2336fa). Since 0.5.1 releases carry no APK, and `publish.sh` writes only `mac=` in the release
