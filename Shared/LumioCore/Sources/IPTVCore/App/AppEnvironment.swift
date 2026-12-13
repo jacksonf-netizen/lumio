@@ -10,7 +10,6 @@ public struct AppEnvironment: Sendable {
     public let database: AppDatabase
     public let providers: ProviderService
     public let catalog: CatalogRepository
-    public let epg: EPGRepository
     public let settings: SettingsRepository
     public let logicalChannels: LogicalChannelStore
     public let connections: ConnectionManager
@@ -32,7 +31,6 @@ public struct AppEnvironment: Sendable {
         items = PlaybackItemBuilder(database: database)
         providers = ProviderService(database: database, secrets: secrets, sync: syncProvider)
         catalog = CatalogRepository(database: database)
-        epg = EPGRepository(database: database)
         let settings = SettingsRepository(database: database)
         self.settings = settings
         logicalChannels = LogicalChannelStore(database: database)

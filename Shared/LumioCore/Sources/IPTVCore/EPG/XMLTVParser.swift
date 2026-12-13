@@ -229,7 +229,8 @@ enum XMLTVDate {
         }
         let year = number(0..<4), month = number(4..<6), day = number(6..<8)
         let hour = number(8..<10), minute = number(10..<12), second = number(12..<14)
-        guard (1...12).contains(month), (1...31).contains(day), hour < 24, minute < 60, second < 61 else { return nil }
+        guard (1...12).contains(month), (1...daysIn(month: month, year: year)).contains(day), hour < 24, minute < 60, second < 61
+        else { return nil }
 
         var offsetSeconds = 0
         if offsetSign != 0, offsetDigits.count >= 4 {
@@ -242,6 +243,14 @@ enum XMLTVDate {
         // 1901, which some guides use as placeholders.
         let seconds = Double(days) * 86_400 + Double(hour * 3600 + minute * 60 + second - offsetSeconds)
         return Date(timeIntervalSince1970: seconds)
+    }
+
+    private static func daysIn(month: Int, year: Int) -> Int {
+        switch month {
+        case 2: year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28
+        case 4, 6, 9, 11: 30
+        default: 31
+        }
     }
 
     /// Days since 1970-01-01 for a proleptic Gregorian date (Howard Hinnant's algorithm).

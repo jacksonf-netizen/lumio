@@ -39,7 +39,7 @@ struct ConnectionManagerTests {
         await manager.release(lease)
         await manager.release(lease)
         #expect(await manager.usage(for: a).inUse == 1)
-        #expect(await manager.isHeld(other))
+        #expect(await manager.usage(for: a).purposes == [other.purpose])
     }
 
     @Test func mainPlaybackPreemptsThePreviewAndWaitsForItToStop() async throws {
@@ -53,8 +53,7 @@ struct ConnectionManagerTests {
         let main = try await manager.acquire(a, purpose: .main)
         // The preview's stream was closed before the main lease was handed out.
         #expect(stopped.isSet)
-        #expect(!(await manager.isHeld(preview)))
-        #expect(await manager.isHeld(main))
+        #expect(await manager.usage(for: a).purposes == [main.purpose])
         // The preview's late release must not free the main stream's slot.
         await manager.release(preview)
         #expect(await manager.usage(for: a).inUse == 1)
@@ -65,26 +64,6 @@ struct ConnectionManagerTests {
         await manager.setLimit(1, for: a)
         _ = try await manager.acquire(a, purpose: .preview)
         await #expect(throws: ConnectionError.self) { try await manager.acquire(a, purpose: .preview) }
-    }
-
-    @Test func firstAvailablePrefersFreeSlotsOverPreempting() async throws {
-        let manager = ConnectionManager()
-        await manager.setLimit(1, for: a)
-        await manager.setLimit(1, for: b)
-        let preemptedA = Flag()
-        _ = try await manager.acquire(a, purpose: .preview) { preemptedA.set() }
-        let lease = try await manager.acquireFirstAvailable([a, b], purpose: .main)
-        #expect(lease.providerID == b)
-        #expect(!preemptedA.isSet)
-    }
-
-    @Test func firstAvailableFailsClearlyWhenEverythingIsFull() async throws {
-        let manager = ConnectionManager()
-        _ = try await manager.acquire(a, purpose: .main)
-        _ = try await manager.acquire(b, purpose: .main)
-        await #expect(throws: ConnectionError.noProviderAvailable) {
-            try await manager.acquireFirstAvailable([a, b], purpose: .tile(1))
-        }
     }
 
     @Test func rapidConcurrentZappingNeverLeaksOrOverbooks() async throws {

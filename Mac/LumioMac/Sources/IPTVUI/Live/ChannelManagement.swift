@@ -21,65 +21,6 @@ enum ManagementSheet: Identifiable {
     }
 }
 
-/// Right-click menu for a channel.
-struct ChannelMenu: View {
-    let channel: ChannelListItem
-    let model: LiveTVModel
-    @Binding var sheet: ManagementSheet?
-
-    var body: some View {
-        Button("Watch") { model.watch(channel) }
-        Button(channel.isFavorite ? "Remove from Favorites" : "Add to Favorites") { model.toggleFavorite(channel) }
-        Divider()
-        Button("Rename…") { sheet = .renameChannel(channel) }
-        Button(channel.isHidden ? "Unhide" : "Hide") { model.setHidden(!channel.isHidden, channel) }
-        Menu("Add to Group") {
-            CustomGroupsMenu(channel: channel, model: model, sheet: $sheet)
-        }
-        if let group = model.selectedGroup, group.kind == .custom {
-            Button("Remove from “\(group.name)”") { model.remove(channel, fromGroup: group) }
-        }
-        Divider()
-        Button("Match Guide…") { sheet = .matchEPG(channel) }
-        Menu("Sources") {
-            ForEach(model.sources(of: channel), id: \.streamID) { source in
-                Menu("\(model.providerName(source.providerID)): \(source.name)") {
-                    Button("Unlink from This Channel") {
-                        model.setLink(.unlink, providerID: source.providerID, streamID: source.streamID)
-                    }
-                    Button("Restore Automatic Matching") {
-                        model.setLink(nil, providerID: source.providerID, streamID: source.streamID)
-                    }
-                }
-            }
-            Divider()
-            Button("Merge Another Channel Into This…") {
-                sheet = .linkChannel(channel, sourceProvider: channel.providerID, streamID: channel.streamID)
-            }
-        }
-        Menu("Player Engine") {
-            Button("Automatic") { model.setEngine(nil, format: nil, for: channel) }
-            Button("mpv (MPEG-TS)") { model.setEngine(.mpv, format: .ts, for: channel) }
-            Button("mpv (HLS)") { model.setEngine(.mpv, format: .m3u8, for: channel) }
-            Button("AVPlayer (HLS)") { model.setEngine(.avPlayer, format: .m3u8, for: channel) }
-        }
-    }
-}
-
-private struct CustomGroupsMenu: View {
-    let channel: ChannelListItem
-    let model: LiveTVModel
-    @Binding var sheet: ManagementSheet?
-
-    var body: some View {
-        ForEach(model.groups.filter { $0.kind == .custom }) { group in
-            Button(group.name) { model.add(channel, toGroup: String(group.id.dropFirst("custom:".count))) }
-        }
-        Divider()
-        Button("New Group…") { sheet = .newGroup(adding: channel) }
-    }
-}
-
 struct ManagementSheetView: View {
     let sheet: ManagementSheet
     let model: LiveTVModel
@@ -258,7 +199,7 @@ final class ClosureMenuItem: NSMenuItem {
 
 @MainActor
 enum ChannelMenuBuilder {
-    /// The same actions as `ChannelMenu`, as an NSMenu.
+    /// Right-click menu for a channel.
     static func menu(for channel: ChannelListItem, model: LiveTVModel, present: @escaping (ManagementSheet) -> Void) -> NSMenu {
         let menu = NSMenu()
         menu.addItem(ClosureMenuItem("Watch") { model.watch(channel) })

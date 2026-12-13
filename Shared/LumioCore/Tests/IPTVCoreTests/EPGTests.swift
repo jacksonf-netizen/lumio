@@ -114,7 +114,7 @@ struct EPGImportTests {
         let ids = try await database.reader.read { db in try String.fetchAll(db, sql: "SELECT DISTINCT epgID FROM programme ORDER BY epgID") }
         #expect(ids == ["bbcone.uk", "skyspmainevhd.uk"])
         // All guide channels are kept for manual matching, even unreferenced ones.
-        #expect(try EPGRepository(database: database).guideChannels(providerID: provider.id).count == 3)
+        #expect(try await database.reader.read { db in try EPGChannel.fetchCount(db) } == 3)
     }
 
     @Test func gzippedGuidesImportTheSame() async throws {
@@ -173,25 +173,6 @@ struct EPGImportTests {
             return true
         }
         #expect(integrity)
-    }
-
-    @Test func providerTimeOffsetIsAppliedOnRead() async throws {
-        _ = try await importer.importGuide(file: Fixture.temporaryCopy("xmltv/guide.xml"), providerID: provider.id)
-        let repo = EPGRepository(database: database)
-        let window = DateInterval(start: Date.fixtureNow.addingTimeInterval(-4 * 3600), duration: 6 * 3600)
-        let plain = try repo.programmes(providerID: provider.id, epgIDs: ["BBCOne.uk"], in: window)["bbcone.uk"]!
-        let shifted = try repo.programmes(providerID: provider.id, epgIDs: ["BBCOne.uk"], in: window, offsetMinutes: 60)["bbcone.uk"]!
-        #expect(shifted.first!.start == plain.first!.start.addingTimeInterval(3600))
-
-        let (now, next) = try repo.nowAndNext(providerID: provider.id, epgID: "skyspmainevhd.uk", at: Date.fixtureNow)
-        #expect(now?.title == "Live Football")
-        #expect(next == nil)
-    }
-
-    @Test func pruneRemovesProgrammesBeforeTheWindow() async throws {
-        _ = try await importer.importGuide(file: Fixture.temporaryCopy("xmltv/guide.xml"), providerID: provider.id)
-        clock.advance(3 * 86_400)
-        #expect(try importer.prune() == 3)
     }
 
     @Test func importIsCancellable() async throws {

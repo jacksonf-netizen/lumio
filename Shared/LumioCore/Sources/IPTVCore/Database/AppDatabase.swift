@@ -49,8 +49,4 @@ public struct AppDatabase: Sendable {
         return config
     }
 
-    /// Names of applied migrations, for diagnostics and tests.
-    public func appliedMigrations() throws -> [String] {
-        try reader.read { db in try Self.migrator.appliedIdentifiers(db).sorted() }
-    }
 }

@@ -105,9 +105,10 @@ public actor ConnectionManager {
 
     // MARK: Acquire / release
 
-    /// Takes a slot on `providerID`. If none is free and the request isn't itself a preview, a
-    /// preview on that provider is preempted: its slot is reassigned immediately and its handler is
-    /// awaited, so the preview's stream is closed before this call returns.
+    /// Takes a slot on `providerID`. If none is free and the request isn't itself a preview, previews
+    /// on that provider are preempted: their slots are reassigned immediately and their handlers are
+    /// awaited, so the previews' streams are closed before this call returns. (More than one only
+    /// when the provider lowered its limit meanwhile.)
     public func acquire(_ providerID: ProviderID, purpose: ConnectionPurpose,
                         onPreempt: PreemptionHandler? = nil) async throws -> ConnectionLease {
         let limit = limit(for: providerID)
@@ -122,34 +123,22 @@ public actor ConnectionManager {
             return lease
         }
 
-        guard !purpose.isPreemptible,
-              let victimIndex = list.firstIndex(where: { $0.lease.purpose.isPreemptible })
-        else {
+        guard !purpose.isPreemptible, available(on: providerID) > 0 else {
             Log.connections.notice("No free slot on \(providerID, privacy: .public) for \(purpose.description, privacy: .public) (\(list.count)/\(limit))")
             throw ConnectionError.noFreeSlot(providerID: providerID, inUse: list.count, limit: limit)
         }
 
         // Swap the slot over before awaiting, so no other request can take it in between.
-        let victim = list.remove(at: victimIndex)
+        var victims: [Held] = []
+        while list.count >= limit, let index = list.firstIndex(where: { $0.lease.purpose.isPreemptible }) {
+            victims.append(list.remove(at: index))
+        }
         list.append(Held(lease: lease, onPreempt: onPreempt))
         held[providerID] = list
-        log("preempting \(victim.lease) for", lease)
+        log("preempting \(victims.count) for", lease)
         notifyChange()
-        await victim.onPreempt?()
+        for victim in victims { await victim.onPreempt?() }
         return lease
-    }
-
-    /// Like `acquire`, but tries each provider in order and returns the first lease obtained.
-    public func acquireFirstAvailable(_ providerIDs: [ProviderID], purpose: ConnectionPurpose,
-                                      onPreempt: PreemptionHandler? = nil) async throws -> ConnectionLease {
-        // First pass: providers with a genuinely free slot, so we don't preempt needlessly.
-        for id in providerIDs where free(on: id) > 0 {
-            if let lease = try? await acquire(id, purpose: purpose, onPreempt: onPreempt) { return lease }
-        }
-        for id in providerIDs {
-            if let lease = try? await acquire(id, purpose: purpose, onPreempt: onPreempt) { return lease }
-        }
-        throw ConnectionError.noProviderAvailable
     }
 
     /// Returns the slot. Releasing an unknown or already-released lease is a harmless no-op (a
@@ -162,10 +151,6 @@ public actor ConnectionManager {
         held[lease.providerID] = list
         log("released", lease)
         notifyChange()
-    }
-
-    public func isHeld(_ lease: ConnectionLease) -> Bool {
-        held[lease.providerID]?.contains { $0.lease.id == lease.id } ?? false
     }
 
     // MARK: Queries

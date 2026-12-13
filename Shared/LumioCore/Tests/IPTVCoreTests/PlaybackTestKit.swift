@@ -104,7 +104,7 @@ final class FakeEngine: PlaybackEngine {
         isOpen = true
         counter.opened()
         flowing = true
-        position = 0
+        position = request.startPosition ?? 0
         let behavior = script.isEmpty ? .play : script.removeFirstOrLast()
         switch behavior {
         case .play:

@@ -27,6 +27,8 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
     /// The request for the current load, for probing the HTTP status after a failure.
     private var currentRequest: EngineRequest?
     private var lastErrorLine: String?
+    /// Logins to mask in mpv's log lines, which quote addresses: of everything loaded so far, as lines
+    /// about the last stream may still come.
     private var redaction: [ProviderCredentials] = []
     private var stopWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var bytesReceived: Int64 = 0
@@ -137,6 +139,7 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
         currentLoadID = id
         sentFirstFrame = false
         currentRequest = request
+        redaction += request.secrets.filter { !redaction.contains($0) }
         lastErrorLine = nil
         bytesReceived = 0
         lastMetricsAt = nil
@@ -268,11 +271,6 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
             return getDouble("demuxer-cache-duration")
         }
         return max(0, cached - position)
-    }
-
-    /// Credentials to mask in mpv log lines (mpv logs URLs).
-    public func setRedaction(_ credentials: [ProviderCredentials]) {
-        redaction = credentials
     }
 
     public func shutdown() {

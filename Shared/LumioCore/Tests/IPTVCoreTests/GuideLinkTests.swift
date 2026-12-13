@@ -129,10 +129,6 @@ struct GuideLinkTests {
         let found = try await GuideRepository(database: database).programmes(for: [espn, bbc], in: window)
         #expect(found[espn]?.first?.start == Date.fixtureNow.addingTimeInterval(-1800))
         #expect(found[bbc]?.first?.start == Date.fixtureNow.addingTimeInterval(-1800 + 3600))
-
-        let repo = EPGRepository(database: database)
-        let link = try repo.programmes(providerID: provider.id, epgIDs: ["espn.provider"], in: window, offsetMinutes: 60)
-        #expect(link["espn.provider"]?.first?.start == Date.fixtureNow.addingTimeInterval(-1800))
     }
 
     @Test func linksAreKeptBesideTheLoginAndShownWithoutTheirQuery() throws {

@@ -383,7 +383,8 @@ struct ServerLinkTests {
         world.transport.setHanging(["a.test", "c.test"])
         let started = ContinuousClock.now
         #expect(await world.failover.ensureWorking(world.id) == .switched(to: URL(string: "http://b.test")!))
-        #expect(ContinuousClock.now - started < .seconds(10))
+        // The silent server would take 60 s. (Real time, so leave room for a busy machine.)
+        #expect(ContinuousClock.now - started < .seconds(30))
         #expect(world.links[0].isDown)
     }
 

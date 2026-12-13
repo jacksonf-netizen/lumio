@@ -514,8 +514,7 @@ public enum SmokeTest {
         state.closePlayer()
         try? await Task.sleep(for: .seconds(1.5))
         let saved = try? await state.vod.progress(kind: .movie, providerID: providerID, itemID: String(movie.itemID))
-        let continuing = (try? await state.vod.continueWatching()) ?? []
-        log("\(t()) movie played to \(Int(position))s; saved=\(Int(saved?.positionSeconds ?? -1))s of \(Int(saved?.durationSeconds ?? -1))s; continue=\(continuing.map(\.title))")
+        log("\(t()) movie played to \(Int(position))s; saved=\(Int(saved?.positionSeconds ?? -1))s of \(Int(saved?.durationSeconds ?? -1))s")
 
         // Resume picks up from the saved position.
         if let resume = try? state.environment.items.movieItem(providerID: providerID, streamID: movie.itemID, startPosition: saved?.positionSeconds) {

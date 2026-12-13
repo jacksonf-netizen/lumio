@@ -80,6 +80,8 @@ struct PlaybackControllerTests {
         #expect(await world.run(until: { controller.phase == .playing }))
         #expect(await world.connections.usage(for: TestItems.a).inUse == 1)
         #expect(controller.redactedURL?.contains("secret") == false)
+        // mpv quotes addresses in its own log lines, so it has to know what to mask.
+        #expect(world.engine(.mpv)?.loads.first?.secrets.first?.password == "secret")
         #expect(world.history.successes.count == 1)
         await controller.stop()
         #expect(await world.connections.totalInUse == 0)
@@ -100,6 +102,22 @@ struct PlaybackControllerTests {
         #expect(engine.loads.count == 2)
         #expect(controller.reconnectCount == 1)
         #expect(world.counter.peak == 1)
+        await controller.stop()
+    }
+
+    /// The second report is still waiting when the stream is reopened; it's about the old one.
+    @Test func aLeftoverReportDoesntCloseTheNextStream() async throws {
+        let world = PlaybackWorld()
+        let controller = world.makeController()
+        controller.play(TestItems.live())
+        #expect(await world.run(until: { controller.phase == .playing }))
+        let engine = try #require(world.engine(.mpv))
+        for _ in 0..<3 {
+            controller.receive(EngineEvent(loadID: engine.loadID, .failed(EngineFailure(.network))), from: .mpv)
+        }
+        await world.run(seconds: 20)
+        #expect(engine.loads.count == 2)
+        #expect(controller.phase == .playing)
         await controller.stop()
     }
 

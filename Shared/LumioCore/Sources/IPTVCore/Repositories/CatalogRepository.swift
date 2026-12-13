@@ -309,13 +309,22 @@ public struct CatalogRepository: Sendable {
     static func withSearchIndexRebuiltOnce(_ table: String, when bulk: Bool, in db: Database,
                                            _ work: () throws -> Void) throws {
         let trigger = "__\(table)FTS_ai"
-        guard bulk, let sql = try String.fetchOne(db, sql: "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?",
-                                                  arguments: [trigger]) else { return try work() }
+        guard bulk, try String.fetchOne(db, sql: "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = ?", arguments: [trigger]) != nil
+        else { return try work() }
+        try withoutTrigger(trigger, in: db) {
+            try work()
+            let index = "\(table)FTS".quotedDatabaseIdentifier
+            try db.execute(sql: "INSERT INTO \(index)(\(index)) VALUES('rebuild')")
+        }
+    }
+
+    /// Runs `work` (inside the caller's transaction) with a trigger switched off.
+    static func withoutTrigger(_ trigger: String, in db: Database, _ work: () throws -> Void) throws {
+        guard let sql = try String.fetchOne(db, sql: "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?", arguments: [trigger])
+        else { throw DatabaseError(message: "no trigger \(trigger)") }
         // A failure rolls the whole transaction back, the dropped trigger included.
         try db.execute(sql: "DROP TRIGGER \(trigger.quotedDatabaseIdentifier)")
         try work()
-        let index = "\(table)FTS".quotedDatabaseIdentifier
-        try db.execute(sql: "INSERT INTO \(index)(\(index)) VALUES('rebuild')")
         try db.execute(sql: sql)
     }
 }

@@ -23,11 +23,22 @@ public struct LogicalChannelStore: Sendable {
                 channels.map { ChannelMatcher.Input(channel: $0, providerPriority: priority[$0.providerID] ?? .max) },
                 overrides: overrides)
 
-            // Replace wholesale inside the transaction; readers see the old or the new set, never a mix.
-            try LogicalChannelMember.deleteAll(db)
-            try LogicalChannel.deleteAll(db)
-            for logical in output.logicalChannels { try logical.insert(db) }
-            for member in output.members { try member.insert(db) }
+            // Only what changed is written: usually nothing, and then the channel lists don't reload
+            // either. Readers see the old or the new set, never a mix.
+            var oldLogical = Dictionary(uniqueKeysWithValues: try LogicalChannel.fetchAll(db).map { ($0.id, $0) })
+            for logical in output.logicalChannels {
+                let old = oldLogical.removeValue(forKey: logical.id)
+                if old == nil { try logical.insert(db) } else if old != logical { try logical.update(db) }
+            }
+            var oldMembers = Dictionary(uniqueKeysWithValues: try LogicalChannelMember.fetchAll(db).map {
+                (ChannelMatcher.SourceKey($0.providerID, $0.streamID), $0)
+            })
+            for member in output.members {
+                let old = oldMembers.removeValue(forKey: ChannelMatcher.SourceKey(member.providerID, member.streamID))
+                if old == nil { try member.insert(db) } else if old != member { try member.update(db) }
+            }
+            for member in oldMembers.values { try member.delete(db) }
+            for logical in oldLogical.values { try logical.delete(db) }
             Log.sync.info("Rebuilt \(output.logicalChannels.count) logical channels from \(channels.count) channels")
             return output
         }

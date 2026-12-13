@@ -78,8 +78,9 @@ enum CatalogRelinker {
     static func same(_ old: Item, _ new: Item) -> Bool {
         if let a = old.tmdbID, let b = new.tmdbID, !a.isEmpty, !b.isEmpty { return a == b }
         if let a = old.guide, a == new.guide { return true }
-        // The same name cleans up the same way: only one side needs the work (most items keep their name).
-        guard old.name == new.name || old.normalized == new.normalized, !old.normalized.isEmpty else { return false }
+        // The same name needs no cleaning up (most items keep theirs), and is the same item even when
+        // nothing would be left of it ("HD", "#####").
+        guard old.name == new.name || (!old.normalized.isEmpty && old.normalized == new.normalized) else { return false }
         if let a = old.year, let b = new.year, a != b { return false }
         return true
     }

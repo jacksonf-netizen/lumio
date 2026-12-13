@@ -29,7 +29,7 @@ public struct VODItem: Hashable, Sendable, Identifiable {
     }
 }
 
-/// An entry in Continue Watching: a movie or an episode with saved progress.
+/// An entry in Recently Watched: a movie or an episode with saved progress.
 public struct ContinueItem: Hashable, Sendable, Identifiable {
     public var id: String { "\(kind.rawValue):\(providerID.rawValue):\(itemID)" }
     public var kind: LibraryItemKind
@@ -48,9 +48,7 @@ public struct ContinueItem: Hashable, Sendable, Identifiable {
     public var isWatched = false
 
     /// Title without a trailing "(2019)", like `VODItem.displayName`.
-    public var displayTitle: String {
-        title.replacing(/\s*\((19|20)\d{2}\)\s*$/, with: "")
-    }
+    public var displayTitle: String { VODItem.displayName(title) }
 
     /// Started and not finished: playing it should resume.
     public var canResume: Bool {
@@ -104,7 +102,8 @@ public struct VODCatalog: Sendable {
     /// (favorites and recently watched always show). Region switches only apply to Live TV.
     public func items(_ kind: VODItem.Kind, category: Category? = nil, filter: ProviderFilter = .all,
                       search: String? = nil, recent: Bool = false, limit: Int? = nil, offset: Int = 0,
-                      keys: [(ProviderID, Int)]? = nil, includeHidden: Bool = false) async throws -> [VODItem] {
+                      keys: [(ProviderID, Int)]? = nil, includeHidden: Bool = false,
+                      favoritesOnly: Bool = false) async throws -> [VODItem] {
         try await database.reader.read { db in
             var conditions = ["p.isEnabled"]
             if category == nil, !includeHidden {
@@ -121,6 +120,12 @@ public struct VODCatalog: Sendable {
                 conditions.append("(" + keys.map { _ in "(m.providerID = ? AND m.\(idColumn) = ?)" }.joined(separator: " OR ") + ")")
                 for (providerID, id) in keys { arguments += [providerID.rawValue, id] }
             }
+            if favoritesOnly {
+                conditions.append("""
+                    (m.providerID, m.\(kind == .movie ? "streamID" : "seriesID")) IN
+                        (SELECT providerID, CAST(itemID AS INTEGER) FROM favorite WHERE itemKind = '\(kind == .movie ? "movie" : "series")')
+                    """)
+            }
             if let category {
                 conditions.append("m.providerID = ? AND m.categoryID = ?")
                 arguments += [category.providerID.rawValue, category.categoryID]
@@ -130,12 +135,14 @@ public struct VODCatalog: Sendable {
                 arguments += [id.rawValue]
             }
             if let search = search?.trimmingCharacters(in: .whitespaces), !search.isEmpty {
-                conditions.append("m.name LIKE ?")
-                arguments += ["%\(search)%"]
+                // "%" and "_" stand for themselves, not for any text.
+                conditions.append(#"m.name LIKE ? ESCAPE '\'"#)
+                arguments += ["%" + search.replacing(/[\\%_]/, with: { "\\" + $0.output }) + "%"]
             }
             let isMovie = kind == .movie
             let order = recent
-                ? (isMovie ? "m.addedAt IS NULL, m.addedAt DESC" : "m.lastModified IS NULL, m.lastModified DESC")
+                // Undated ones come last. In this form the index on the date serves it, with no sorting.
+                ? (isMovie ? "m.addedAt DESC" : "m.lastModified DESC")
                 : "p.priority, m.sortIndex"
             let sql = """
                 SELECT m.providerID, m.\(isMovie ? "streamID" : "seriesID") AS itemID, m.name,
@@ -184,43 +191,7 @@ public struct VODCatalog: Sendable {
     }
 
     public func favorites(_ kind: VODItem.Kind) async throws -> [VODItem] {
-        let all = try await items(kind, includeHidden: true)
-        return all.filter(\.isFavorite)
-    }
-
-    /// Movies and episodes started but not finished, most recent first.
-    public func continueWatching(limit: Int = 30) async throws -> [ContinueItem] {
-        try await database.reader.read { db in
-            let rows = try Row.fetchAll(db, sql: """
-                SELECT w.*, m.name AS movieName, m.posterURL AS moviePoster,
-                       e.title AS episodeTitle, e.seasonNumber, e.episodeNumber, e.seriesID, e.imageURL AS episodeImage,
-                       s.name AS seriesName, s.coverURL AS seriesCover
-                FROM watchProgress w
-                JOIN provider p ON p.id = w.providerID AND p.isEnabled
-                LEFT JOIN movie m ON w.itemKind = 'movie' AND m.providerID = w.providerID AND CAST(m.streamID AS TEXT) = w.itemID
-                LEFT JOIN episode e ON w.itemKind = 'episode' AND e.providerID = w.providerID AND e.episodeID = w.itemID
-                LEFT JOIN series s ON s.providerID = e.providerID AND s.seriesID = e.seriesID
-                WHERE NOT w.isWatched AND w.positionSeconds >= 30
-                  AND (w.durationSeconds IS NULL OR w.positionSeconds < w.durationSeconds * 0.95)
-                  AND (m.streamID IS NOT NULL OR e.episodeID IS NOT NULL)
-                ORDER BY w.updatedAt DESC
-                LIMIT ?
-                """, arguments: [limit])
-            return rows.map { row in
-                let kind = LibraryItemKind(rawValue: row["itemKind"]) ?? .movie
-                let isEpisode = kind == .episode
-                let season: Int? = row["seasonNumber"]
-                let episode: Int? = row["episodeNumber"]
-                return ContinueItem(
-                    kind: kind, providerID: ProviderID(row["providerID"] as String), itemID: row["itemID"],
-                    title: isEpisode ? (row["seriesName"] ?? "Episode") : (row["movieName"] ?? "Movie"),
-                    subtitle: isEpisode ? "S\(season ?? 0) E\(episode ?? 0) · \(row["episodeTitle"] as String? ?? "")" : nil,
-                    imageURL: ((isEpisode ? (row["seriesCover"] as String?) ?? (row["episodeImage"] as String?) : row["moviePoster"]) as String?)
-                        .flatMap(URL.init(string:)),
-                    position: row["positionSeconds"], duration: row["durationSeconds"],
-                    updatedAt: Date(timeIntervalSince1970: row["updatedAt"]), seriesID: row["seriesID"])
-            }
-        }
+        try await items(kind, includeHidden: true, favoritesOnly: true)
     }
 
     /// Recently played movies (`.movie`) or series (`.series`, one entry per series showing the
