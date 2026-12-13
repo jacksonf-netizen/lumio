@@ -27,6 +27,15 @@ public enum PlaybackPhase: Sendable, Equatable {
         }
     }
 
+    /// Someone is watching, or about to: the screen should stay on. Not while paused, or offline
+    /// (that can last all night).
+    public var isWatching: Bool {
+        switch self {
+        case .connecting, .buffering, .playing, .reconnecting: true
+        default: false
+        }
+    }
+
     public var isRecovering: Bool {
         switch self {
         case .reconnecting, .waitingForNetwork, .suspended: true

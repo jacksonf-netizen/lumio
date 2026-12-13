@@ -41,6 +41,8 @@ public final class AVPlayerEngine: PlaybackEngine, VideoSurfaceProviding, Pictur
         }
         player.automaticallyWaitsToMinimizeStalling = true
         player.allowsExternalPlayback = false
+        // The app decides when the screen stays on (ScreenKeeper): the preview shouldn't do that.
+        player.preventsDisplaySleepDuringVideoPlayback = false
 
         observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             let status = player.timeControlStatus

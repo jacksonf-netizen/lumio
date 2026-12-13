@@ -2,6 +2,17 @@ import Foundation
 import Testing
 @testable import IPTVCore
 
+@Suite("When the screen stays on")
+struct WatchingPhaseTests {
+    @Test func onlyWhilePlayingOrGettingThere() {
+        let on: [PlaybackPhase] = [.connecting, .buffering, .playing, .reconnecting(attempt: 2)]
+        let off: [PlaybackPhase] = [.idle, .paused, .waitingForNetwork, .suspended, .preempted, .ended,
+                                    .failed(PlaybackFailure(message: "gone"))]
+        #expect(on.filter(\.isWatching) == on)
+        #expect(off.filter(\.isWatching).isEmpty)
+    }
+}
+
 @Suite("Fallback ladder")
 struct FallbackLadderTests {
     func describe(_ plans: [PlaybackPlan]) -> [String] {

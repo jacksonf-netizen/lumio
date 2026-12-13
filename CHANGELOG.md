@@ -8,6 +8,9 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+- Fixed: the screen turned off, or the screen saver started, while you were watching. It now stays on
+  while the player or multiview plays. Paused, or in Live TV's preview, it turns off as usual.
+
 ## 0.7.1 — 2026-12-13
 
 Refresh All now shows that it's working, and what it changed: new channel names, channels added, or

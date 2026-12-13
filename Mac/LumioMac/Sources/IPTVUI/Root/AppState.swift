@@ -23,6 +23,7 @@ public final class AppState {
     /// The color the main window is lit in.
     let room = Room()
     @ObservationIgnored private let vodTracker = VODProgressTracker()
+    @ObservationIgnored let screen = ScreenKeeper()
 
     /// Selected sidebar section in the main window. The app opens on Recents (or the first section
     /// the user hasn't switched off).
@@ -65,6 +66,13 @@ public final class AppState {
         loadHiddenSections()
         providers.start()
         live.start()
+        screen.follow { [weak self] in self?.isWatching ?? false }
+    }
+
+    /// The player or a multiview tile is playing. The preview doesn't count: it's silent, and Live TV
+    /// left open would keep the screen on all night.
+    private var isWatching: Bool {
+        hub.main.phase.isWatching || multiview.tiles.contains { $0.controller.phase.isWatching }
     }
 
     // MARK: Sidebar
