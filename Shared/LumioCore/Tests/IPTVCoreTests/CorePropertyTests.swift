@@ -296,7 +296,21 @@ struct InputPropertyTests {
             let client = XtreamClient(serverURL: URL(string: "http://h.test")!, credentials: .init(username: username, password: password), transport: StubTransport())
             let parts = client.movieURL(streamID: 7, containerExtension: "mkv").absoluteString.components(separatedBy: "/")
             guard parts.count == 7 else { return "the address has \(parts.count) parts: \(parts)" }
-            return parts[4].removingPercentEncoding == username && parts[5].removingPercentEncoding == password && parts[6] == "7.mkv" ? nil : "\(parts)"
+            // The server gets bytes, so compare those. (Foundation's own decoding loses a byte order mark
+            // at the start on some macOS versions.)
+            func bytes(_ part: String) -> [UInt8] {
+                var rest = Array(part.utf8)[...], bytes: [UInt8] = []
+                while let byte = rest.popFirst() {
+                    if byte == UInt8(ascii: "%"), let value = UInt8(String(decoding: rest.prefix(2), as: UTF8.self), radix: 16) {
+                        bytes.append(value)
+                        rest = rest.dropFirst(2)
+                    } else {
+                        bytes.append(byte)
+                    }
+                }
+                return bytes
+            }
+            return bytes(parts[4]) == Array(username.utf8) && bytes(parts[5]) == Array(password.utf8) && parts[6] == "7.mkv" ? nil : "\(parts)"
         }
     }
 
