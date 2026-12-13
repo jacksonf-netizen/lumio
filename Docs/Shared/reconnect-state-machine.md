@@ -68,6 +68,7 @@ for each rung in ladder:
     while attempt < attemptsPerRung:
         if offline: waitingForNetwork until network returns   (attempt not spent)
         open stream (engine.load) ──► connecting / reconnecting
+           (a film or episode from the last position reached, not where it was first opened)
         supervise until one of:
             engine .playing         ──► playing (record success for this rung, once)
             engine .buffering(b)    ──► buffering / playing

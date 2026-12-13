@@ -176,6 +176,8 @@ public actor ConnectionManager {
         return result
     }
 
+    public var totalInUse: Int { held.values.reduce(0) { $0 + $1.count } }
+
     /// Suspends until the next change in usage. For UI that shows live connection counts.
     public func waitForChange() async {
         await withCheckedContinuation { waiters.append($0) }

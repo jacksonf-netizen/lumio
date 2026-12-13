@@ -80,6 +80,8 @@ struct PlaybackControllerTests {
         #expect(await world.run(until: { controller.phase == .playing }))
         #expect(await world.connections.usage(for: TestItems.a).inUse == 1)
         #expect(controller.redactedURL?.contains("secret") == false)
+        // mpv quotes addresses in its own log lines, so it has to know what to mask.
+        #expect(world.engine(.mpv)?.loads.first?.secrets.first?.password == "secret")
         #expect(world.history.successes.count == 1)
         await controller.stop()
         #expect(await world.connections.totalInUse == 0)

@@ -272,7 +272,3 @@ enum TestItems {
         return PlaybackItem(id: "movie:a:500", title: "Film", content: .movie, sources: [source])
     }
 }
-
-extension ConnectionManager {
-    var totalInUse: Int { snapshot().values.reduce(0) { $0 + $1.inUse } }
-}

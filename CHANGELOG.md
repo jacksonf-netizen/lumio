@@ -13,6 +13,19 @@ offers the update. The list below it appears on the release page.
   of 60).
 - Watching a channel no longer makes Live TV and the guide reload their whole channel list; only
   Recently Watched updates.
+- With a big provider, the Movies page and your favorite movies open almost at once (they took up to
+  0.8 s with 200,000 movies), a new provider's guide is stored in about half the time, and
+  merging the same channel across providers takes less than half as long.
+- Fixed: a movie or episode that lost its connection, or was playing when the Mac went to sleep, went
+  back to where you'd opened it. It now goes on from where it was.
+- Fixed: starting a channel right after closing the player could leave nothing playing.
+- Fixed: a favorite could move to another channel of the same name when many of a provider's channels
+  have names like "HD" or "#####".
+- Fixed: a channel could be missing when a provider's guide IDs looked like Lumio's own names for
+  merged channels.
+- Fixed: "&" showed as "&amp;" in programme titles from some guides.
+- Fixed: "%" and "_" in the Movies and Series search matched anything.
+- Logins are also masked in the player's debug log when the address is written in an unusual way.
 
 ## 0.5.1 — 2026-12-12
 

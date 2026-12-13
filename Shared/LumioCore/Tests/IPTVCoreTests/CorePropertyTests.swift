@@ -71,19 +71,21 @@ struct MatchingPropertyTests {
         }
     }
 
-    /// The filter was rewritten for speed; Foundation's search is what it has to agree with. (Except
-    /// where Foundation contradicts itself: it finds "1é" in "1ESPN", but not the "é".)
-    @Test func theChannelFilterFindsWhatFoundationFinds() {
+    /// The filter was rewritten for speed, so it's held to the plain definition: the same letters in a
+    /// row, capitals aside. (Not to Foundation's search, which it replaced: that finds "1é" in "1ESPN"
+    /// and misses "éр" in "éÉР". An ordinary test compares the two on real-looking names.)
+    @Test func theChannelFilterFindsWhatWasTyped() {
         func finds(_ text: String, in name: String) -> Bool {
-            text.indices.allSatisfy { name.localizedCaseInsensitiveContains(text[$0...]) }
+            let name = Array(name.lowercased()), text = Array(text.lowercased())
+            return name.indices.contains { name[$0...].starts(with: text) }
         }
         let parts = ["espn", "ESPN", "é", "E\u{301}", "ç", "Ö", " ", "HD", "1", "р", "Р", "日", "+", "|", "a"]
         forAll(1_500, { (names: $0.list(1...5) { $0.text(0...5, of: parts) }, query: $0.text(1...3, of: parts)) }) { names, query in
             let wanted = query.trimmingCharacters(in: .whitespaces)
             let channels = names.enumerated().map { ChannelListSpeedTests.item($1, number: $0) }
-            let old = wanted.isEmpty ? channels : channels.filter { finds(wanted, in: $0.name) || $0.number.map(String.init) == wanted }
+            let right = wanted.isEmpty ? channels : channels.filter { finds(wanted, in: $0.name) || $0.number.map(String.init) == wanted }
             let new = ChannelNameFilter(channels).matching(query)
-            return new == old ? nil : "found \(new.map(\.name)), Foundation finds \(old.map(\.name))"
+            return new == right ? nil : "found \(new.map(\.name)), not \(right.map(\.name))"
         }
     }
 }
@@ -474,6 +476,24 @@ struct RulePropertyTests {
             if a < b, b < c, !(a < c) { return "\(a) < \(b) < \(c), but not \(a) < \(c)" }
             return SemanticVersion(a.description) == a ? nil : "\(a) doesn't read back"
         }
+    }
+
+    /// Update links are opened and downloaded, so look-alikes of GitHub's address mustn't pass.
+    @Test func onlyGitHubsOwnPagesCountAsUpdates() {
+        let schemes = ["https", "HTTPS", "http", "file", "javascript"], ends = ["", ".evil.test", "/", "@evil.test", ":443", "?x=github.com"]
+        for scheme in schemes {
+            for before in ["", "api.", "evil", "evil.test/", "evil.test?", "github.com@", "user:pw@"] {
+                for site in ["github.com", "objects.githubusercontent.com", "githubusercontent.com", "GitHub.com"] {
+                    for end in ends {
+                        guard let url = URL(string: "\(scheme)://\(before)\(site)\(end)"), UpdateChecker.isGitHubPage(url) else { continue }
+                        let host = url.host?.lowercased() ?? ""
+                        let labels = host.split(separator: ".").suffix(2).joined(separator: ".")
+                        #expect(url.scheme?.lowercased() == "https" && ["github.com", "githubusercontent.com"].contains(labels), "\(url)")
+                    }
+                }
+            }
+        }
+        #expect(UpdateChecker.isGitHubPage(URL(string: "https://github.com/a/b/releases")!))
     }
 
     @Test func refreshProblemsReadBackAsWritten() {

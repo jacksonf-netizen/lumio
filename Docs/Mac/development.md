@@ -36,6 +36,8 @@ logins and settings carry over.
 
 Tests use **Swift Testing** (`import Testing`), which works like pytest: `@Test` marks a test,
 `#expect(a == b)` is `assert a == b`, and `@Test(arguments:)` is `@pytest.mark.parametrize`.
+Rules that must hold for every input are property tests (like `hypothesis`): see
+[invariants.md](../Shared/invariants.md).
 
 From the terminal:
 
