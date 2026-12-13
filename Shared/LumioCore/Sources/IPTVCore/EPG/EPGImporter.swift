@@ -36,7 +36,7 @@ public struct EPGImporter: Sendable {
     private let clock: any AppClock
     private let batchSize: Int
 
-    public init(database: AppDatabase, clock: any AppClock = SystemClock(), batchSize: Int = 5_000) {
+    public init(database: AppDatabase, clock: any AppClock = SystemClock(), batchSize: Int = 10_000) {
         self.database = database
         self.clock = clock
         self.batchSize = batchSize
@@ -166,8 +166,32 @@ public struct EPGImporter: Sendable {
         }
     }
 
-    private func writeProgrammes(_ batch: [XMLTVProgramme], providerID: ProviderID, stamp: Date) throws {
+    /// Runs `write`, which stores programmes (each channel and start time once), and adds the new ones to
+    /// the search index together. Row by row, as the index's trigger does it, SQLite writes the index
+    /// out again for every programme: that was most of a first import.
+    private func storingProgrammes(_ write: (Database) throws -> Void) throws {
         try database.writer.write { db in
+            let last = try Int64.fetchOne(db, sql: "SELECT MAX(id) FROM programme") ?? 0
+            try CatalogRepository.withoutTrigger("programmeFTS_ai", in: db) {
+                try write(db)
+                try db.execute(sql: "INSERT INTO programmeFTS(rowid, title, subtitle) SELECT id, title, subtitle FROM programme WHERE id > ?",
+                               arguments: [last])
+            }
+        }
+    }
+
+    /// The last of each channel and start time: guides sometimes list a programme twice.
+    private static func withoutRepeats(_ batch: [(id: String, programme: XMLTVProgramme)]) -> [(id: String, programme: XMLTVProgramme)] {
+        struct Slot: Hashable { let id: String, start: Date }
+        var last: [Slot: Int] = [:]
+        for (index, entry) in batch.enumerated() { last[Slot(id: entry.id, start: entry.programme.start)] = index }
+        guard last.count < batch.count else { return batch }
+        return batch.enumerated().filter { last[Slot(id: $1.id, start: $1.programme.start)] == $0 }.map(\.element)
+    }
+
+    private func writeProgrammes(_ batch: [XMLTVProgramme], providerID: ProviderID, stamp: Date) throws {
+        let batch = Self.withoutRepeats(batch.map { (EPGKey.normalize($0.channel), $0) })
+        try storingProgrammes { db in
             let statement = try db.cachedStatement(sql: """
                 INSERT INTO programme
                     (providerID, epgID, start, stop, title, subtitle, summary, category, episodeNumber, iconURL, importedAt)
@@ -179,9 +203,9 @@ public struct EPGImporter: Sendable {
                     importedAt = excluded.importedAt, source = 0
                 """)
             let stampValue = stamp.timeIntervalSince1970
-            for p in batch {
+            for (id, p) in batch {
                 try statement.execute(arguments: [
-                    providerID, EPGKey.normalize(p.channel), p.start.timeIntervalSince1970, p.stop.timeIntervalSince1970,
+                    providerID, id, p.start.timeIntervalSince1970, p.stop.timeIntervalSince1970,
                     p.title, p.subtitle, p.summary, p.category, p.episodeNumber, p.iconURL?.absoluteString, stampValue,
                 ])
             }
@@ -344,7 +368,7 @@ extension EPGImporter {
             // XMLTV lists its channels before its programmes: they're matched once, at the first programme.
             var channels: [XMLTVChannel] = []
             var map: [String: [String]]?
-            var batch: [(String, XMLTVProgramme)] = []
+            var batch: [(id: String, programme: XMLTVProgramme)] = []
             var writeError: Error?
             func flush() {
                 guard !batch.isEmpty, writeError == nil else { return }
@@ -403,8 +427,9 @@ extension EPGImporter {
 
     /// Link programmes never overwrite the provider's own (`source = 0` from its guide file); they
     /// do replace short-guide rows (`importedAt = 0`) and earlier link rows.
-    private func writeLinkProgrammes(_ batch: [(String, XMLTVProgramme)], providerID: ProviderID, stamp: Date) throws {
-        try database.writer.write { db in
+    private func writeLinkProgrammes(_ batch: [(id: String, programme: XMLTVProgramme)], providerID: ProviderID, stamp: Date) throws {
+        let batch = Self.withoutRepeats(batch)
+        try storingProgrammes { db in
             let statement = try db.cachedStatement(sql: """
                 INSERT INTO programme
                     (providerID, epgID, start, stop, title, subtitle, summary, category, episodeNumber, iconURL, importedAt, source)

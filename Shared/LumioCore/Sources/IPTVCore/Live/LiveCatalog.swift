@@ -181,10 +181,17 @@ public struct LiveCatalog: Sendable {
     }
 
     public func item(logicalID: String) async throws -> ChannelListItem? {
-        try await database.reader.read { db in
-            let context = try Context(db, filter: .all)
-            let rows = try Self.channelRows(db, where: "m.logicalChannelID = ?", arguments: [logicalID], filter: .all)
-            return Self.collapse(rows, context: context, includeHidden: true).first
+        try await items(logicalIDs: [logicalID])[logicalID]
+    }
+
+    /// Those merged channels, by ID, hidden ones included.
+    func items(logicalIDs: [String]) async throws -> [String: ChannelListItem] {
+        guard !logicalIDs.isEmpty else { return [:] }
+        return try await database.reader.read { db in
+            let rows = try Self.channelRows(db, where: "m.logicalChannelID IN (\(databaseQuestionMarks(count: logicalIDs.count)))",
+                                            arguments: StatementArguments(logicalIDs), filter: .all)
+            let items = Self.collapse(rows, context: try Context(db, filter: .all), includeHidden: true)
+            return Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         }
     }
 

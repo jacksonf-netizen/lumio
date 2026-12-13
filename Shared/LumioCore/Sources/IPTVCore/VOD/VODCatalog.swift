@@ -102,7 +102,8 @@ public struct VODCatalog: Sendable {
     /// (favorites and recently watched always show). Region switches only apply to Live TV.
     public func items(_ kind: VODItem.Kind, category: Category? = nil, filter: ProviderFilter = .all,
                       search: String? = nil, recent: Bool = false, limit: Int? = nil, offset: Int = 0,
-                      keys: [(ProviderID, Int)]? = nil, includeHidden: Bool = false) async throws -> [VODItem] {
+                      keys: [(ProviderID, Int)]? = nil, includeHidden: Bool = false,
+                      favoritesOnly: Bool = false) async throws -> [VODItem] {
         try await database.reader.read { db in
             var conditions = ["p.isEnabled"]
             if category == nil, !includeHidden {
@@ -119,6 +120,12 @@ public struct VODCatalog: Sendable {
                 conditions.append("(" + keys.map { _ in "(m.providerID = ? AND m.\(idColumn) = ?)" }.joined(separator: " OR ") + ")")
                 for (providerID, id) in keys { arguments += [providerID.rawValue, id] }
             }
+            if favoritesOnly {
+                conditions.append("""
+                    (m.providerID, m.\(kind == .movie ? "streamID" : "seriesID")) IN
+                        (SELECT providerID, CAST(itemID AS INTEGER) FROM favorite WHERE itemKind = '\(kind == .movie ? "movie" : "series")')
+                    """)
+            }
             if let category {
                 conditions.append("m.providerID = ? AND m.categoryID = ?")
                 arguments += [category.providerID.rawValue, category.categoryID]
@@ -134,7 +141,8 @@ public struct VODCatalog: Sendable {
             }
             let isMovie = kind == .movie
             let order = recent
-                ? (isMovie ? "m.addedAt IS NULL, m.addedAt DESC" : "m.lastModified IS NULL, m.lastModified DESC")
+                // Undated ones come last. In this form the index on the date serves it, with no sorting.
+                ? (isMovie ? "m.addedAt DESC" : "m.lastModified DESC")
                 : "p.priority, m.sortIndex"
             let sql = """
                 SELECT m.providerID, m.\(isMovie ? "streamID" : "seriesID") AS itemID, m.name,
@@ -183,8 +191,7 @@ public struct VODCatalog: Sendable {
     }
 
     public func favorites(_ kind: VODItem.Kind) async throws -> [VODItem] {
-        let all = try await items(kind, includeHidden: true)
-        return all.filter(\.isFavorite)
+        try await items(kind, includeHidden: true, favoritesOnly: true)
     }
 
     /// Recently played movies (`.movie`) or series (`.series`, one entry per series showing the

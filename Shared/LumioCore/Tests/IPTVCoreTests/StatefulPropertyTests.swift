@@ -120,6 +120,73 @@ struct CatalogPropertyTests {
         try Self.checkSearchIndexes(database)
     }
 
+    /// Guides repeat programmes, change them and drop them. Whatever comes, what's stored is the last
+    /// guide and search agrees with it (new programmes are added to the index together).
+    @Test func theGuideIsAlwaysTheLastOneImported() async throws {
+        struct Entry: Sendable { var channel: Int, slot: Int, title: String }
+        try await forAll(25, { random in
+            random.list(1...4) { random in random.list(1...60) { Entry(channel: $0.int(0...3), slot: $0.int(0...9), title: $0.pick(["News", "Film", "Match", "Quiz"])) } }
+        }) { guides in
+            let database = try AppDatabase.inMemory()
+            let provider = try ProviderRepository(database: database).insert(TestData.provider())
+            try CatalogRepository(database: database).replaceChannels((0...3).map {
+                Channel(providerID: provider.id, streamID: $0, name: "C\($0)", epgChannelID: "c\($0)")
+            }, providerID: provider.id)
+            let clock = ManualClock(.fixtureNow)
+            for guide in guides {
+                clock.advance(60)
+                func stamp(_ slot: Int) -> String {
+                    let time = Date.fixtureNow.addingTimeInterval(Double(slot) * 1_800)
+                    return time.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)
+                        .dateSeparator(.omitted).timeSeparator(.omitted)).filter(\.isNumber)
+                }
+                let xml = "<tv>" + guide.map {
+                    "<programme start=\"\(stamp($0.slot))\" stop=\"\(stamp($0.slot + 1))\" channel=\"C\($0.channel)\"><title>\($0.title)</title></programme>"
+                }.joined() + "</tv>"
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("guide-\(UUID().uuidString).xml")
+                try Data(xml.utf8).write(to: file)
+                defer { try? FileManager.default.removeItem(at: file) }
+                // Small batches, so repeats land both within one and across two.
+                _ = try await EPGImporter(database: database, clock: clock, batchSize: 7).importGuide(file: file, providerID: provider.id)
+                let wanted = Dictionary(guide.map { ("c\($0.channel)|\($0.slot)", $0.title) }, uniquingKeysWith: { _, last in last })
+                let stored = try await database.reader.read { db in try Programme.fetchAll(db) }
+                let got = Dictionary(uniqueKeysWithValues: stored.map { ("\($0.epgID)|\(Int($0.start.timeIntervalSince(.fixtureNow)) / 1_800)", $0.title) })
+                if got != wanted { return "stored \(got.count) programmes, the guide has \(wanted.count)" }
+                try Self.checkSearchIndexes(database)
+            }
+            return nil
+        }
+    }
+
+    /// Only the merged channels that changed are written. The outcome is the same as starting over.
+    @Test func mergingOnlyWhatChangedEqualsStartingOver() throws {
+        try forAll(60, { random in
+            random.list(1...4) { random in
+                let inputs = MatchingPropertyTests.channels(&random)
+                return inputs.filter { _ in random.chance(85) }
+            }
+        }) { rounds in
+            let database = try AppDatabase.inMemory()
+            let providers = try MatchingPropertyTests.providers.enumerated().map { index, id in
+                var provider = TestData.provider(id.rawValue, id: id)
+                provider.priority = index
+                return try ProviderRepository(database: database).insert(provider)
+            }
+            let store = LogicalChannelStore(database: database), catalog = CatalogRepository(database: database)
+            for inputs in rounds {
+                for provider in providers { try catalog.replaceChannels(inputs.map(\.channel).filter { $0.providerID == provider.id }, providerID: provider.id) }
+                let output = try store.rebuild()
+                let (logical, members) = try database.reader.read { db in (try LogicalChannel.fetchSet(db), try LogicalChannelMember.fetchSet(db)) }
+                if logical != Set(output.logicalChannels) || members != Set(output.members) { return "stored \(logical.count) groups of \(output.logicalChannels.count)" }
+                let before = try database.reader.read { db in db.totalChangesCount }
+                try store.rebuild()
+                let changes = try database.reader.read { db in db.totalChangesCount } - before
+                if changes != 0 { return "merging again wrote \(changes) rows" }
+            }
+            return nil
+        }
+    }
+
     /// Typed text is looked for as it is: "%" and "_" mean something else to the database.
     @Test func searchingMoviesFindsTheTextTyped() async throws {
         let database = try AppDatabase.inMemory()

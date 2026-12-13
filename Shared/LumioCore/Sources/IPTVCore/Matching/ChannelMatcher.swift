@@ -24,6 +24,14 @@ public enum ChannelMatcher {
         }
     }
 
+    /// A channel with what its name says, worked out once.
+    struct Named: Sendable {
+        var channel: Channel
+        var name: String
+        var quality: String
+        var display: String
+    }
+
     public struct Output: Sendable, Equatable {
         public var logicalChannels: [LogicalChannel]
         public var members: [LogicalChannelMember]
@@ -31,10 +39,13 @@ public enum ChannelMatcher {
 
     public static func match(_ inputs: [Input], overrides: [ChannelLinkOverride] = []) -> Output {
         // Stable order: preferred providers first, then provider order, then stream id.
-        let sorted = inputs.sorted {
+        let ordered = inputs.sorted {
             ($0.providerPriority, $0.channel.providerID.rawValue, $0.channel.sortIndex, $0.channel.streamID)
                 < ($1.providerPriority, $1.channel.providerID.rawValue, $1.channel.sortIndex, $1.channel.streamID)
         }
+        // Cleaning up the names is most of the work, and each is independent of the rest.
+        let sorted = ordered.concurrentMap { Named(channel: $0.channel, name: normalizedName($0.channel.name), quality: qualityTag($0.channel.name),
+                                                     display: displayName($0.channel.name)) }
         let overrideByChannel = Dictionary(
             overrides.map { (SourceKey($0.providerID, $0.streamID), $0) }, uniquingKeysWith: { _, last in last })
 
@@ -43,7 +54,7 @@ public enum ChannelMatcher {
         // Groups the user linked a channel into: any channel may join those, that's what linking is for.
         let linked = Set(overrides.compactMap { $0.action == .link ? $0.targetLogicalChannelID : nil })
         func group(_ id: String) -> Group? { groups[id] }
-        func add(_ input: Input, to id: String) {
+        func add(_ input: Named, to id: String) {
             if groups[id] == nil {
                 groups[id] = Group(id: id)
                 order.append(id)
@@ -55,7 +66,7 @@ public enum ChannelMatcher {
         var nameIndex: [String: [String]] = [:]
         // Base key → the base group and its variants, in creation order.
         var families: [String: [String]] = [:]
-        var deferredByName: [Input] = []
+        var deferredByName: [Named] = []
 
         // Pass 1: overrides and EPG-keyed channels.
         for input in sorted {
@@ -80,7 +91,7 @@ public enum ChannelMatcher {
             let base = "epg:\(epg)"
             let id = slot(for: input, base: base, groups: groups, linked: linked, families: &families)
             add(input, to: id)
-            let name = normalizedName(input.channel.name)
+            let name = input.name
             if !name.isEmpty, !(nameIndex[name]?.contains(id) ?? false) {
                 nameIndex[name, default: []].append(id)
             }
@@ -88,12 +99,12 @@ public enum ChannelMatcher {
 
         // Pass 2: channels without an EPG id.
         for input in deferredByName {
-            let name = normalizedName(input.channel.name)
+            let name = input.name
             guard !name.isEmpty else {
                 add(input, to: "solo:\(input.channel.providerID.rawValue):\(input.channel.streamID)")
                 continue
             }
-            let quality = qualityTag(input.channel.name)
+            let quality = input.quality
             // Prefer an existing group with the same name that this provider isn't in yet,
             // matching quality when there is a choice.
             let candidates = (nameIndex[name] ?? []) + (families["name:\(name)"] ?? [])
@@ -116,7 +127,7 @@ public enum ChannelMatcher {
             guard let g = groups[id], let lead = g.members.first else { continue }
             logical.append(LogicalChannel(
                 id: id,
-                name: displayName(lead.channel.name),
+                name: lead.display,
                 logoURL: g.members.lazy.compactMap(\.channel.logoURL).first))
             for member in g.members {
                 members.append(LogicalChannelMember(logicalChannelID: id, providerID: member.channel.providerID,
@@ -128,10 +139,10 @@ public enum ChannelMatcher {
 
     /// Picks the group for `input` among `base` and its variants ("base|hd", "base#2"…):
     /// a group this provider isn't in yet, preferring one with the same quality tag.
-    private static func slot(for input: Input, base: String, groups: [String: Group], linked: Set<String>,
+    private static func slot(for input: Named, base: String, groups: [String: Group], linked: Set<String>,
                              families: inout [String: [String]]) -> String {
         let provider = input.channel.providerID
-        let quality = qualityTag(input.channel.name)
+        let quality = input.quality
         let family = families[base] ?? []
         let free = family.filter { !(groups[$0]?.contains(provider: provider) ?? false) }
 
@@ -156,13 +167,13 @@ public enum ChannelMatcher {
 
     struct Group {
         let id: String
-        var members: [Input] = []
+        var members: [Named] = []
 
         func contains(provider: ProviderID) -> Bool {
             members.contains { $0.channel.providerID == provider }
         }
 
-        var quality: String { members.first.map { qualityTag($0.channel.name) } ?? "" }
+        var quality: String { members.first?.quality ?? "" }
     }
 
     struct SourceKey: Hashable {
@@ -282,5 +293,22 @@ public enum ChannelMatcher {
             }
         }
         return result
+    }
+}
+
+extension Array where Element: Sendable {
+    /// `map` on all of the Mac's cores, for work where each element takes a while.
+    func concurrentMap<T: Sendable>(_ transform: @Sendable (Element) -> T) -> [T] {
+        let chunk = 512
+        guard count > chunk else { return map(transform) }
+        return [T](unsafeUninitializedCapacity: count) { buffer, initialized in
+            nonisolated(unsafe) let base = buffer.baseAddress!
+            DispatchQueue.concurrentPerform(iterations: (count + chunk - 1) / chunk) { part in
+                for index in (part * chunk)..<Swift.min((part + 1) * chunk, count) {
+                    (base + index).initialize(to: transform(self[index]))
+                }
+            }
+            initialized = count
+        }
     }
 }

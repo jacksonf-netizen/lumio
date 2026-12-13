@@ -50,35 +50,43 @@ public struct SearchRepository: Sendable {
 
     public func search(_ text: String, limit: Int = 40, now: Date = Date()) async throws -> SearchResults {
         guard let pattern = FTS5Pattern(matchingAllPrefixesIn: text) else { return SearchResults() }
+        // Side by side: each has its own index to go through.
+        async let channels = channelHits(text, pattern: pattern, limit: limit)
+        async let programmes = programmeHits(pattern, limit: limit, now: now)
+        async let movies = vodHits(.movie, pattern: pattern, limit: limit)
+        async let series = vodHits(.series, pattern: pattern, limit: limit)
         var results = SearchResults()
+        results.channels = try await channels
+        results.programmes = try await programmes
+        results.movies = try await movies
+        results.series = try await series
+        return results
+    }
 
-        // Channels: match provider names and the user's custom names.
-        let channelKeys = try await database.reader.read { db -> [(ProviderID, Int)] in
-            let rows = try Row.fetchAll(db, sql: """
-                SELECT c.providerID, c.streamID FROM channel c
+    /// Channels by their provider's name or the user's own.
+    private func channelHits(_ text: String, pattern: FTS5Pattern, limit: Int) async throws -> [ChannelListItem] {
+        let channelIDs = try await database.reader.read { db -> [String] in
+            let logicalID = "JOIN logicalChannelMember m ON m.providerID = c.providerID AND m.streamID = c.streamID"
+            let found = try String.fetchAll(db, sql: """
+                SELECT m.logicalChannelID FROM channel c
                 JOIN channelFTS ON channelFTS.rowid = c.rowid
                 JOIN provider p ON p.id = c.providerID AND p.isEnabled
+                \(logicalID)
                 WHERE channelFTS MATCH ? AND NOT \(RegionPrefix.channelHiddenSQL("c"))
                 ORDER BY bm25(channelFTS), p.priority
                 LIMIT ?
                 """, arguments: [pattern, limit * 3])
-            let renamed = try Row.fetchAll(db, sql: """
-                SELECT providerID, streamID FROM channelOverride WHERE customName LIKE ? LIMIT ?
+            let renamed = try String.fetchAll(db, sql: """
+                SELECT m.logicalChannelID FROM channelOverride c \(logicalID) WHERE c.customName LIKE ? LIMIT ?
                 """, arguments: ["%\(text.trimmingCharacters(in: .whitespaces))%", limit])
-            return (renamed + rows).map { (ProviderID($0["providerID"] as String), $0["streamID"] as Int) }
+            return (renamed + found).uniqued()
         }
-        var seen = Set<String>()
-        for (providerID, streamID) in channelKeys {
-            guard let logicalID = try LogicalChannelStore(database: database).logicalChannelID(providerID: providerID, streamID: streamID)
-                    ?? Optional("solo:\(providerID.rawValue):\(streamID)"),
-                  seen.insert(logicalID).inserted,
-                  let item = try await live.item(logicalID: logicalID), !item.isHidden
-            else { continue }
-            results.channels.append(item)
-            if results.channels.count >= limit { break }
-        }
+        let channels = try await live.items(logicalIDs: channelIDs)
+        return Array(channelIDs.lazy.compactMap { channels[$0] }.filter { !$0.isHidden }.prefix(limit))
+    }
 
-        // Programmes on now or later, soonest first.
+    /// Programmes on now or later, soonest first.
+    private func programmeHits(_ pattern: FTS5Pattern, limit: Int, now: Date) async throws -> [ProgrammeHit] {
         let programmes = try await database.reader.read { db in
             try Programme.fetchAll(db, sql: """
                 SELECT programme.* FROM programme
@@ -88,42 +96,41 @@ public struct SearchRepository: Sendable {
                 LIMIT ?
                 """, arguments: [pattern, now.timeIntervalSince1970, limit * 3])
         }
-        var channelForEPG: [String: ChannelListItem?] = [:]
+        let (channelForEPG, hidden) = try await channels(forEPG: programmes.map(\.epgID).uniqued())
+        var hits: [ProgrammeHit] = []
         var seenProgrammes = Set<String>()
         for programme in programmes {
             // The same airing often appears in several providers' guides.
             guard seenProgrammes.insert("\(programme.epgID)|\(programme.start.timeIntervalSince1970)").inserted else { continue }
-            if channelForEPG[programme.epgID] == nil {
-                channelForEPG[programme.epgID] = try await channel(forEPG: programme.epgID)
-            }
             // Skip programmes whose channels are all in hidden regions.
-            if channelForEPG[programme.epgID] == .some(nil), try await hasChannel(forEPG: programme.epgID) { continue }
-            results.programmes.append(ProgrammeHit(programme: programme, channel: channelForEPG[programme.epgID] ?? nil))
-            if results.programmes.count >= limit { break }
+            if hidden.contains(programme.epgID) { continue }
+            hits.append(ProgrammeHit(programme: programme, channel: channelForEPG[programme.epgID]))
+            if hits.count >= limit { break }
         }
-
-        results.movies = try await vodHits(.movie, pattern: pattern, limit: limit)
-        results.series = try await vodHits(.series, pattern: pattern, limit: limit)
-        return results
+        return hits
     }
 
-    private func channel(forEPG epgID: String) async throws -> ChannelListItem? {
-        let key = try await database.reader.read { db -> (ProviderID, Int)? in
-            try Row.fetchOne(db, sql: """
-                SELECT c.providerID, c.streamID FROM channel c JOIN provider p ON p.id = c.providerID AND p.isEnabled
-                WHERE c.epgChannelID = ? AND NOT \(RegionPrefix.channelHiddenSQL("c")) ORDER BY p.priority LIMIT 1
-                """, arguments: [epgID]).map { (ProviderID($0["providerID"] as String), $0["streamID"] as Int) }
+    /// The best visible channel for each guide ID, and the IDs that have channels but none to show
+    /// (they're in hidden regions).
+    private func channels(forEPG ids: [String]) async throws -> (channels: [String: ChannelListItem], hidden: Set<String>) {
+        guard !ids.isEmpty else { return ([:], []) }
+        let (best, known) = try await database.reader.read { db -> ([String: String], Set<String>) in
+            let marks = databaseQuestionMarks(count: ids.count)
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT c.epgChannelID, m.logicalChannelID
+                FROM channel c JOIN provider p ON p.id = c.providerID AND p.isEnabled
+                LEFT JOIN logicalChannelMember m ON m.providerID = c.providerID AND m.streamID = c.streamID
+                WHERE c.epgChannelID IN (\(marks)) AND NOT \(RegionPrefix.channelHiddenSQL("c"))
+                ORDER BY p.priority, c.rowid
+                """, arguments: StatementArguments(ids))
+            let best = Dictionary(rows.map { ($0[0] as String, $0[1] as String?) }, uniquingKeysWith: { first, _ in first }).compactMapValues { $0 }
+            let known = try String.fetchSet(db, sql: "SELECT DISTINCT epgChannelID FROM channel WHERE epgChannelID IN (\(marks))",
+                                            arguments: StatementArguments(ids))
+            return (best, known)
         }
-        guard let key else { return nil }
-        let logicalID = try LogicalChannelStore(database: database).logicalChannelID(providerID: key.0, streamID: key.1)
-            ?? "solo:\(key.0.rawValue):\(key.1)"
-        return try await live.item(logicalID: logicalID)
-    }
-
-    private func hasChannel(forEPG epgID: String) async throws -> Bool {
-        try await database.reader.read { db in
-            try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM channel WHERE epgChannelID = ?)", arguments: [epgID]) ?? false
-        }
+        let items = try await live.items(logicalIDs: Array(Set(best.values)))
+        let found = best.compactMapValues { items[$0] }
+        return (found, known.subtracting(found.keys))
     }
 
     private func vodHits(_ kind: VODItem.Kind, pattern: FTS5Pattern, limit: Int) async throws -> [VODItem] {
