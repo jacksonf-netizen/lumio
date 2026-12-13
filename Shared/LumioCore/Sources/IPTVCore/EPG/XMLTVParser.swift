@@ -7,7 +7,10 @@ import FoundationXML
 /// because providers are inconsistent about case.
 public enum EPGKey {
     public static func normalize(_ id: String) -> String {
-        id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // Most already are: plain ASCII with no capitals or spaces. Checking is much cheaper than
+        // converting, and big channel lists do this for every channel.
+        if id.utf8.allSatisfy({ $0 > 0x20 && $0 < 0x7F && !(0x41...0x5A).contains($0) }) { return id }
+        return id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 }
 

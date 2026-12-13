@@ -52,8 +52,8 @@ struct ChannelTableView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let coordinator = context.coordinator
-        let oldIDs = coordinator.parent?.channels.map(\.id)
-        let channelsChanged = oldIDs != channels.map(\.id) || coordinator.parent?.channels != channels
+        // Quick when nothing changed, however long the list: the same array compares at once.
+        let channelsChanged = coordinator.parent?.channels != channels
         let nowNextChanged = coordinator.parent?.nowNext != nowNext
         coordinator.parent = self
         guard let table = coordinator.table else { return }
@@ -67,8 +67,10 @@ struct ChannelTableView: NSViewRepresentable {
             }
         }
         // Keep the table's selection in step with the binding.
+        let row = table.selectedRow
+        if selection == (channels.indices.contains(row) ? channels[row].id : nil) { return }
         let wanted = selection.flatMap { id in channels.firstIndex { $0.id == id } }
-        if table.selectedRow != (wanted ?? -1) {
+        if row != (wanted ?? -1) {
             coordinator.updatingSelection = true
             if let wanted {
                 table.selectRowIndexes([wanted], byExtendingSelection: false)
