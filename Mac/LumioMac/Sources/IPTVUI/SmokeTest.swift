@@ -310,6 +310,8 @@ public enum SmokeTest {
         try? await Task.sleep(for: .seconds(1))
         snapshot("1-live-tv")
 
+        log("\(t()) \(state.screen.isKeepingOn ? "FAIL " : "")preview keeps the screen on=\(state.screen.isKeepingOn)")
+
         // 3. Full screen, first-frame time
         let watchStart = Date()
         state.watch(first, in: state.live.channels)
@@ -364,6 +366,7 @@ public enum SmokeTest {
         _ = await control(harness, "normal")
         let recovered = await waitFor(20) { state.hub.main.phase == .playing }
         log("\(t()) recovered=\(recovered) reconnects=\(state.hub.main.reconnectCount)")
+        await screenStaysOn(state: state, t: t)
 
         // 6. Guide
         state.closePlayer()
@@ -638,6 +641,27 @@ public enum SmokeTest {
         UserDefaults.standard.set("providers", forKey: "settingsTab")
         let restored = ((try? await state.liveCatalog.allChannels()) ?? []).count
         log("\(t()) \(restored == before.count ? "" : "FAIL ")showed US again: \(restored) channels")
+    }
+
+    /// The screen stays on while the player plays, and may turn off when it's paused.
+    private static func screenStaysOn(state: AppState, t: () -> String) async {
+        let screen = state.screen, main = state.hub.main
+        let grace = screen.grace
+        screen.grace = .seconds(1)
+        defer { screen.grace = grace }
+        let playing = screen.isKeepingOn
+        main.pause()
+        let graceHeld = screen.isKeepingOn
+        let paused = await waitFor(5) { !screen.isKeepingOn }
+        main.resume()
+        let resumed = await waitFor(5) { screen.isKeepingOn }
+        // A pause shorter than the grace period never lets go.
+        main.pause()
+        try? await Task.sleep(for: .milliseconds(300))
+        main.resume()
+        try? await Task.sleep(for: .seconds(2))
+        let ok = playing && graceHeld && paused && resumed && screen.isKeepingOn
+        log("\(t()) \(ok ? "" : "FAIL ")screen kept on: playing=\(playing) let go when paused=\(paused) again when resumed=\(resumed) through a short pause=\(screen.isKeepingOn)")
     }
 
     /// Refresh All shows that it started at once, and says what it did when it's done.
