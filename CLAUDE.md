@@ -48,7 +48,9 @@ Mac:
 
 ## Where things stand (2026-12-13)
 
-- 0.7.1 is the latest release (2026-12-13): Refresh All shows each step and what changed
+- 0.7.2 is the latest release (2026-12-13): `ScreenKeeper` keeps the screen on while the player or
+  multiview plays (not for Live TV's silent preview). Check it with `pmset -g assertions`.
+- 0.7.1 (2026-12-13): Refresh All shows each step and what changed
   (`RefreshSummary` in the core; `SyncEvent.finished` carries the report). Some of Jackson's channels
   are named after the current matchup, so refreshed names matter to Jackson.
 - 0.7.0 (2026-12-13) brought a sidebar of buttons (`Root/Sidebar.swift`) with the
