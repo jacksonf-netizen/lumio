@@ -27,6 +27,8 @@ public final class AppState {
     /// Selected sidebar section in the main window. The app opens on Recents (or the first section
     /// the user hasn't switched off).
     public var section: SidebarItem = .recents
+    /// What's in the sidebar's search box; the Search page lists what it finds.
+    var searchText = ""
     /// Sections switched off in Settings → General. Settings itself can't be.
     public private(set) var hiddenSections: Set<SidebarItem> = []
     /// The full-screen player overlay in the main window.

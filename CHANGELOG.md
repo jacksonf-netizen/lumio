@@ -11,7 +11,11 @@ offers the update. The list below it appears on the release page.
 - The window is Lumio's blue whenever nothing is selected, and always in Settings. It takes another
   color only from the channel you've selected, or the movie or series you've opened.
 - Fixed: after leaving a movie or series, or going to another page, the window kept its color.
-- Settings is now at the bottom left of the window, with an icon.
+- A new sidebar. Recents, Live TV, Movies and Series are big buttons, and the open one is lit in the
+  window's color. Settings is at the bottom left.
+- Your favorite channels are in the sidebar with what's on: one click watches. The Favorites heading
+  opens the full page, with your favorite movies and series.
+- Search is a box at the top of the sidebar, so you can type from any page.
 
 ## 0.6.0 — 2026-12-12
 

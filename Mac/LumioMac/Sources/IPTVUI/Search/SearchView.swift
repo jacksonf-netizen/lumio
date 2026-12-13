@@ -4,42 +4,28 @@ import IPTVCore
 /// Global search across channels, guide programmes, movies and series.
 struct SearchView: View {
     let state: AppState
-    @State private var query = ""
+    /// With the sidebar closed, its search box is here instead.
+    var hasField = false
     @State private var results = SearchResults()
     @State private var searching = false
     @State private var path: [VODRoute] = []
-    @FocusState private var focused: Bool
+
+    private var query: String { state.searchText }
 
     var body: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search channels, programmes, movies and series", text: $query)
-                        .textFieldStyle(.plain)
-                        .font(.title3)
-                        .focused($focused)
-                    if searching {
-                        ProgressView().controlSize(.small)
-                    } else if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.secondary)
-                            .help("Clear search")
-                    }
+                if hasField {
+                    SearchField(state: state)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .background(.primary.opacity(0.1), in: Capsule())
-                .overlay(Capsule().strokeBorder(.primary.opacity(focused ? 0.45 : 0), lineWidth: 1.5))
-                .animation(.easeOut(duration: 0.15), value: focused)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-
                 if query.trimmingCharacters(in: .whitespaces).isEmpty {
                     EmptyState("Search", systemImage: "magnifyingglass",
                                message: "Type part of a name. \"sky spo\" finds Sky Sports; accents and case don't matter.")
-                } else if results.isEmpty && !searching {
+                } else if results.isEmpty && searching {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if results.isEmpty {
                     EmptyState("No Results", systemImage: "magnifyingglass", message: "Nothing matches “\(query)”.")
                 } else {
                     resultsList
@@ -58,16 +44,17 @@ struct SearchView: View {
             }
         }
         .lights(state.room, by: RoomSubject(path.last))
-        .onAppear { focused = true }
         .task(id: query) {
             let text = query
+            path = [] // a new search, from a movie or series one found
             guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
                 results = SearchResults()
+                searching = false
                 return
             }
+            searching = true
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
-            searching = true
             let found = (try? await SearchRepository(database: state.environment.database).search(text)) ?? SearchResults()
             guard !Task.isCancelled else { return }
             results = found
@@ -94,14 +81,17 @@ struct SearchView: View {
                         }
                     }
                 }
-                .padding(.bottom, 20)
+                .padding(.vertical, 10)
+                .padding(.bottom, 10)
             } else {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     sections(results)
                 }
-                .padding(.bottom, 20)
+                .padding(.vertical, 10)
+                .padding(.bottom, 10)
             }
         }
+        .fadesUnderToolbar()
     }
 
     @ViewBuilder

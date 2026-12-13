@@ -180,8 +180,8 @@ to save the whole window after that many seconds. Snapshots go to the container'
 which Terminal can't read once Lumio is certificate-signed; `-snapshotStdout YES` also prints
 each one as a `SNAPSHOT-PNG name base64` line. With it, `-windowWidth 1200 -windowHeight 750` sets the
 size, `-selectRow 3` selects a Live TV channel, `-scrollTo 300` scrolls the page, `-guideOverlay YES`
-plays the channel with the guide over it, `-visit "630,520 sidebar:1 channel:3 settings"` clicks at
-points, picks rows or opens sections with a picture after each, and `-NSRequiresAquaSystemAppearance YES` shows light mode.
+plays the channel with the guide over it, `-visit "630,520 channel:3 star:3 find:golden settings"`
+clicks, picks or stars a channel, searches or opens a section, with a picture after each, and `-NSRequiresAquaSystemAppearance YES` shows light mode.
 
 ## The look
 
@@ -191,6 +191,8 @@ open with `.lights(room, by:)`, nil for nothing; a page without it would keep th
 `RoomLight` in the shared core picks the color from the picture's pixels and makes every shade of it,
 and its tests check that text stays readable in any color, light or dark. So:
 
+- The sidebar (`Root/Sidebar.swift`) is buttons, not a `List`. Its search box fills `AppState.searchText`,
+  which the Search page reads; with the sidebar closed, that page shows the box itself.
 - Put nothing opaque behind a page, or the room stops there.
 - Use the text color (`.primary` at some opacity) for selections, bars and buttons, not the accent
   color, which fights with the room. The main button is `.buttonStyle(.room)`, the ones beside it
