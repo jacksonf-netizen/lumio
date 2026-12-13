@@ -36,6 +36,7 @@ struct SettingsView: View {
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag("about")
         }
+        .scrollContentBackground(.hidden)
         .padding()
         .navigationTitle("Settings")
     }

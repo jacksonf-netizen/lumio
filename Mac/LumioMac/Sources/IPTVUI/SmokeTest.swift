@@ -61,7 +61,28 @@ public enum SmokeTest {
         let delay = UserDefaults.standard.double(forKey: "snapshotAfter")
         if delay > 0 {
             Task { @MainActor in
-                try? await Task.sleep(for: .seconds(delay))
+                // `-windowWidth W -windowHeight H`, and `-selectRow N`: the size to take it at, and the
+                // Live TV channel to have selected.
+                let width = UserDefaults.standard.double(forKey: "windowWidth"), height = UserDefaults.standard.double(forKey: "windowHeight")
+                if width > 0, height > 0 {
+                    NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }?.setContentSize(NSSize(width: width, height: height))
+                }
+                try? await Task.sleep(for: .seconds(delay / 2))
+                let row = UserDefaults.standard.integer(forKey: "selectRow")
+                if row > 0, state.live.channels.indices.contains(row - 1) { state.live.selectedChannelID = state.live.channels[row - 1].id }
+                // `-guideOverlay YES`: play that channel, with the guide over it.
+                if UserDefaults.standard.bool(forKey: "guideOverlay") {
+                    state.live.watchSelected()
+                    state.showGuideOverlay = true
+                }
+                // `-scrollTo N`: scroll the page down that far first.
+                let scroll = UserDefaults.standard.double(forKey: "scrollTo")
+                if scroll > 0, let content = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 })?.contentView {
+                    func scrollViews(in view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews) }
+                    let tallest = scrollViews(in: content).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
+                    tallest?.contentView.scroll(to: NSPoint(x: 0, y: scroll))
+                }
+                try? await Task.sleep(for: .seconds(delay / 2))
                 snapshot("window", includingToolbar: true)
                 // As the window server draws it (materials included); an app may capture its
                 // own windows without screen-recording permission.

@@ -21,8 +21,8 @@ struct ChannelLayoutPicker: View {
     }
 }
 
-/// Live TV: groups → channels → live preview, or groups → guide. Double-click or Return plays
-/// full screen.
+/// Live TV: the channels of a group beside a big live picture, or the group's guide. Double-click or
+/// Return plays full screen.
 struct LiveTVView: View {
     @Bindable var model: LiveTVModel
     let state: AppState
@@ -58,28 +58,35 @@ struct LiveTVView: View {
 }
 
 extension LiveTVView {
-    // Columns share the width so the page always fits the window. (HSplitView kept its column
-    // widths when the window got narrower and spilled past both edges.)
+    @ViewBuilder
     private var columns: some View {
+        switch layout {
+        case .list: ChannelStage(model: model, state: state, sheet: $sheet, picksGroup: true)
+        case .guide: GuideView(state: state, scope: .liveTV, groupSheet: $sheet)
+        }
+    }
+}
+
+/// The channel list beside the stage. The columns share the width, so the page always fits the
+/// window. (HSplitView kept its column widths when the window got narrower and spilled past both
+/// edges.)
+private struct ChannelStage: View {
+    let model: LiveTVModel
+    let state: AppState
+    @Binding var sheet: ManagementSheet?
+    let picksGroup: Bool
+
+    var body: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width
             HStack(spacing: 0) {
-                GroupList(model: model, sheet: $sheet)
-                    .frame(width: min(240, max(150, width * 0.2)))
-                Divider()
-                switch layout {
-                case .list:
-                    ChannelList(model: model, sheet: $sheet)
-                        .frame(maxWidth: .infinity)
-                    Divider()
-                    PreviewPane(model: model, state: state)
-                        .frame(width: min(560, max(260, width * 0.38)))
-                case .guide:
-                    GuideView(state: state, scope: .liveTV)
-                        .frame(maxWidth: .infinity)
-                }
+                ChannelList(model: model, sheet: $sheet, picksGroup: picksGroup)
+                    .frame(width: min(340, max(250, geometry.size.width * 0.32)))
+                    .zIndex(1) // over the glow, which spills past the stage
+                Stage(model: model, state: state)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .onAppear { model.lightRoom() }
     }
 }
 
@@ -101,22 +108,14 @@ struct ProviderFilterPicker: View {
     }
 }
 
-/// Favorite channels as a list with a preview (Favorites → Channels → List).
+/// Favorite channels as a list beside the stage (Favorites → Channels → List).
 struct FavoriteChannelList: View {
     let state: AppState
     @State private var sheet: ManagementSheet?
 
     var body: some View {
         let model = state.favoritesList
-        GeometryReader { geometry in
-            HStack(spacing: 0) {
-                ChannelList(model: model, sheet: $sheet)
-                    .frame(maxWidth: .infinity)
-                Divider()
-                PreviewPane(model: model, state: state)
-                    .frame(width: min(560, max(260, geometry.size.width * 0.42)))
-            }
-        }
+        ChannelStage(model: model, state: state, sheet: $sheet, picksGroup: false)
         .onAppear { model.startIfNeeded() }
         .sheet(item: $sheet) { sheet in
             ManagementSheetView(sheet: sheet, model: model)
@@ -125,6 +124,37 @@ struct FavoriteChannelList: View {
 }
 
 // MARK: - Groups
+
+/// The group being shown, as the page's heading. Opens the list of groups, where they can also be
+/// reordered, renamed and hidden.
+struct GroupPickerButton: View {
+    let model: LiveTVModel
+    @Binding var sheet: ManagementSheet?
+    @State private var isOpen = false
+
+    var body: some View {
+        Button { isOpen.toggle() } label: {
+            HStack(spacing: 6) {
+                Text(model.selectedGroup?.name ?? "Channels")
+                    .font(.title2.weight(.bold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Choose a group of channels")
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            GroupList(model: model, sheet: $sheet)
+                .frame(width: 280, height: 460)
+        }
+        // Picking a group, or something that opens a sheet, is the end of it.
+        .onChange(of: model.selectedGroupID) { isOpen = false }
+        .onChange(of: sheet == nil) { _, none in if !none { isOpen = false } }
+    }
+}
 
 private struct GroupList: View {
     @Bindable var model: LiveTVModel
@@ -143,6 +173,7 @@ private struct GroupList: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom) {
             Button {
                 sheet = .newGroup(adding: nil)
@@ -184,9 +215,15 @@ private struct GroupList: View {
 private struct ChannelList: View {
     @Bindable var model: LiveTVModel
     @Binding var sheet: ManagementSheet?
+    let picksGroup: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            if picksGroup {
+                GroupPickerButton(model: model, sheet: $sheet)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 10)
+            }
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Filter channels", text: $model.searchText)
@@ -198,12 +235,11 @@ private struct ChannelList: View {
                         .help("Clear filter")
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            Divider()
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(.primary.opacity(0.08), in: Capsule())
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
 
             if model.isLoading {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -287,9 +323,7 @@ struct ChannelRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                    ProgressView(value: nowNext?.progress() ?? 0)
-                        .progressViewStyle(.linear)
-                        .controlSize(.mini)
+                    RoomProgress(value: nowNext?.progress() ?? 0)
                         .frame(maxWidth: 160)
                 }
             }
@@ -298,125 +332,186 @@ struct ChannelRow: View {
     }
 }
 
-// MARK: - Preview
+// MARK: - Stage
 
-private struct PreviewPane: View {
+/// The selected channel: its picture as big as fits, lighting the room, with what's on under it.
+private struct Stage: View {
     let model: LiveTVModel
     let state: AppState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PlayerView(controller: state.hub.preview, compact: true)
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay {
-                    if !model.previewEnabled || state.hub.preview.item == nil {
-                        VStack(spacing: 8) {
-                            Image(systemName: model.previewEnabled ? "play.tv" : "play.slash")
-                                .font(.system(size: 26, weight: .light))
-                            Text(model.previewEnabled ? "Select a channel to preview it" : "Preview is off")
-                                .font(.callout)
+        GeometryReader { geometry in
+            let width = max(0, geometry.size.width - 52)
+            // The words under the picture keep their room, however wide and low the window is.
+            let height = max(130, min(width * 9 / 16, geometry.size.height - 270))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    picture
+                        .frame(width: min(width, height * 16 / 9), height: min(width * 9 / 16, height))
+                        .background(RoomGlow(room: state.room))
+                    if let channel = model.selectedChannel {
+                        // Every half minute, so the time left counts down and the next programme
+                        // takes over when this one ends.
+                        TimelineView(.periodic(from: .now, by: 30)) { context in
+                            ChannelDetails(channel: channel, nowNext: channel.epg.flatMap { model.nowNext[$0] }, time: context.date, model: model)
                         }
-                        .foregroundStyle(.white.opacity(0.45))
+                        .padding(.top, 24)
                     }
                 }
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.08)))
-                .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
-                .onTapGesture(count: 2) { model.watchSelected() }
-
-            if let channel = model.selectedChannel {
-                ChannelDetails(channel: channel, nowNext: channel.epg.flatMap { model.nowNext[$0] }, model: model)
+                .frame(width: width, alignment: .leading)
+                .padding(EdgeInsets(top: 14, leading: 22, bottom: 20, trailing: 30))
             }
-            Spacer()
+            .scrollClipDisabled()
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.never)
         }
-        .padding()
+    }
+
+    private var picture: some View {
+        PlayerView(controller: state.hub.preview, compact: true)
+            .overlay {
+                if !model.previewEnabled || state.hub.preview.item == nil {
+                    VStack(spacing: 8) {
+                        Image(systemName: model.previewEnabled ? "play.tv" : "play.slash")
+                            .font(.system(size: 30, weight: .light))
+                        Text(model.previewEnabled ? "Select a channel to preview it" : "Preview is off")
+                            .font(.callout)
+                    }
+                    .foregroundStyle(.white.opacity(0.6))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .onTapGesture(count: 2) { model.watchSelected() }
     }
 }
 
+/// What's on now, what's left of it, and what's on later.
 private struct ChannelDetails: View {
     let channel: ChannelListItem
     let nowNext: NowNext?
+    let time: Date
     let model: LiveTVModel
-
-    private var logo: some View {
-        ChannelLogo(name: channel.name, url: channel.logoURL).frame(width: 64, height: 44)
-    }
-
-    private var titles: some View {
-        VStack(alignment: .leading) {
-            Text(channel.name).font(.title3.weight(.semibold)).lineLimit(2)
-            Text(channel.sourceProviders.map(model.providerName).joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
-    }
-
-    private var actions: some View {
-        HStack(spacing: 12) {
-            Button { model.toggleFavorite(channel) } label: {
-                Image(systemName: channel.isFavorite ? "star.fill" : "star")
-            }
-            .help(channel.isFavorite ? "Remove from Favorites" : "Add to Favorites")
-            Button("Watch") { model.watch(channel) }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.return, modifiers: [])
-        }
-    }
+    @State private var later: [Programme] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Buttons move under the name when the column is too narrow for one row.
+        VStack(alignment: .leading, spacing: 0) {
+            Text(nowNext?.now?.title ?? channel.name)
+                .font(.system(size: 34, weight: .bold))
+                .tracking(-0.5)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+            Text(subtitle)
+                .font(.system(size: 15))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .padding(.top, 4)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    logo
-                    titles
-                    Spacer(minLength: 8)
+                HStack(spacing: 22) {
                     actions
+                    timing.frame(minWidth: 180)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) {
-                        logo
-                        titles
-                    }
+                VStack(alignment: .leading, spacing: 16) {
                     actions
+                    timing
                 }
             }
-            if let now = nowNext?.now {
-                ProgrammeSummary(label: "Now", programme: now, progress: nowNext?.progress())
+            .padding(.top, 18)
+            if let summary = nowNext?.now?.summary {
+                Text(summary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .frame(maxWidth: 620, alignment: .leading)
+                    .padding(.top, 18)
             }
-            if let next = nowNext?.next {
-                ProgrammeSummary(label: "Next", programme: next, progress: nil)
-            }
-            if nowNext?.now == nil && nowNext?.next == nil {
-                Text(channel.epg == nil ? "No guide data for this channel. Right-click it to match a guide." : "No programme information right now.")
-                    .font(.callout).foregroundStyle(.secondary)
+            if !later.isEmpty {
+                HStack(alignment: .top, spacing: 20) {
+                    ForEach(later, id: \.start) { LaterProgramme(programme: $0) }
+                }
+                .padding(.top, 26)
             }
         }
         .onAppear { model.needNowNext(for: channel.epg) }
+        .onChange(of: time) { model.needNowNext(for: channel.epg) }
+        .task(id: LaterKey(epg: channel.epg, next: nowNext?.next?.start)) { await loadLater() }
+    }
+
+    private struct LaterKey: Equatable {
+        let epg: EPGRef?
+        let next: Date?
+    }
+
+    private var actions: some View {
+        HStack(spacing: 10) {
+            Button("Watch") { model.watch(channel) }
+                .buttonStyle(.room)
+                .keyboardShortcut(.return, modifiers: [])
+            Button { model.toggleFavorite(channel) } label: {
+                Label(channel.isFavorite ? "Favorite" : "Add to Favorites", systemImage: channel.isFavorite ? "star.fill" : "star")
+            }
+            .buttonStyle(.roomQuiet)
+            .help(channel.isFavorite ? "Remove from Favorites" : "Add to Favorites")
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private var timing: some View {
+        if let now = nowNext?.now {
+            VStack(spacing: 7) {
+                RoomProgress(value: nowNext?.progress(at: time) ?? 0)
+                HStack {
+                    Text("\(max(1, Int((now.stop.timeIntervalSince(time) / 60).rounded(.up)))) min left")
+                    Spacer(minLength: 8)
+                    Text("Ends \(now.stop.formatted(date: .omitted, time: .shortened))")
+                }
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+        } else {
+            Text(channel.epg == nil ? "No guide for this channel. Right-click it to match one." : "The guide has nothing on right now.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The episode and channel, or the providers when the channel's name is already the heading.
+    private var subtitle: String {
+        guard let now = nowNext?.now else {
+            return "From " + channel.sourceProviders.map(model.providerName).formatted(.list(type: .and))
+        }
+        guard let episode = now.subtitle ?? now.episodeNumber else { return "On \(channel.name)" }
+        return "\(episode), on \(channel.name)"
+    }
+
+    /// The next three programmes.
+    private func loadLater() async {
+        guard let ref = channel.epg else {
+            later = []
+            return
+        }
+        let now = Date()
+        let found = (try? await model.guide.programmes(for: [ref], in: DateInterval(start: now, duration: 12 * 3600)))?[ref] ?? []
+        guard !Task.isCancelled else { return }
+        later = Array(found.filter { $0.start > now }.prefix(3))
     }
 }
 
-struct ProgrammeSummary: View {
-    let label: String
+private struct LaterProgramme: View {
     let programme: Programme
-    let progress: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                Text("\(programme.start.formatted(date: .omitted, time: .shortened)) – \(programme.stop.formatted(date: .omitted, time: .shortened))")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            Text(programme.title).font(.headline)
-            if let subtitle = programme.subtitle ?? programme.episodeNumber {
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
-            }
-            if let progress {
-                ProgressView(value: progress).controlSize(.small)
-            }
-            if let summary = programme.summary {
-                Text(summary).font(.callout).foregroundStyle(.secondary).lineLimit(4)
-            }
+        VStack(alignment: .leading, spacing: 2) {
+            Rectangle().fill(.primary.opacity(0.25)).frame(height: 1).padding(.bottom, 8)
+            Text(programme.start.formatted(date: .omitted, time: .shortened))
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Text(programme.title)
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

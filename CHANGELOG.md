@@ -8,6 +8,17 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+- A new look. The window takes its color from the channel you've selected, like the glow behind a TV:
+  red on one channel, blue on the next. Movies and series light it with their poster.
+- Live TV shows a much bigger picture, with what's on, how long is left and what's next under it.
+  Groups are now in a menu above the channels; reorder, rename and hide them there.
+- The guide colors what's on now by kind: sports, news, movies, kids, nature and music.
+- Movies and Series open with something to carry on watching, or the newest arrival. Titles without
+  a poster get a colored card with their name.
+- Fixed: after adding a provider, channels already on screen didn't show what was on until you
+  scrolled or changed group.
+- Fixed: picking a channel in Live TV's guide and going back to the list showed its picture under
+  another channel's name.
 - Live TV is quicker with a big provider. With 55,000 channels, All Channels opens in about 0.2 s
   instead of 0.65, and the channel filter keeps up with your typing (under 2 ms a letter instead
   of 60).

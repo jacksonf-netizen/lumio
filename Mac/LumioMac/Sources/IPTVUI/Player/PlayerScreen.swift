@@ -87,6 +87,9 @@ public struct PlayerScreen: View {
                 if state.showGuideOverlay {
                     GuideView(state: state, compact: true, onClose: closeGuide)
                         .frame(maxHeight: 420)
+                        // The guide has no background of its own, and bright video would show through
+                        // the material alone.
+                        .background(.black.opacity(0.65))
                         .background(.regularMaterial)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1)))

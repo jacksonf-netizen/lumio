@@ -110,14 +110,26 @@ final class LiveTVModel {
         // Programme data changes after guide imports: refresh now/next.
         guideObservation = catalog.observeGuideChanges { [weak self] in
             DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self?.nowNextLoadedAt.removeAll()
-                }
+                MainActor.assumeIsolated { self?.scheduleNowNextReload() }
             }
         }
     }
 
     @ObservationIgnored private var guideObservation: AnyDatabaseCancellable?
+    @ObservationIgnored private var guideTask: Task<Void, Never>?
+
+    /// A guide import arrives in many pieces: once they stop, asks again for the channels seen most
+    /// recently. (Without this, channels listed before the first import went on showing no programme.)
+    private func scheduleNowNextReload() {
+        guideTask?.cancel()
+        guideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            let recent = nowNextLoadedAt.sorted { $0.value > $1.value }.prefix(300).map(\.key)
+            nowNextLoadedAt.removeAll()
+            for ref in recent { needNowNext(for: ref) }
+        }
+    }
 
     private func scheduleReload() {
         reloadTask?.cancel()
@@ -206,11 +218,18 @@ final class LiveTVModel {
     // MARK: Selection and preview
 
     private func selectionChanged() {
+        lightRoom()
         guard previewEnabled, let channel = selectedChannel,
               state?.isPlayerPresented != true,
               let item = try? environment.items.liveItem(providerID: channel.providerID, streamID: channel.streamID)
         else { return }
         hub.playPreview(item)
+    }
+
+    /// Lights the window in the selected channel's color.
+    func lightRoom() {
+        guard let channel = selectedChannel else { return }
+        state?.room.follow(name: channel.name, image: channel.logoURL)
     }
 
     func watchSelected() {

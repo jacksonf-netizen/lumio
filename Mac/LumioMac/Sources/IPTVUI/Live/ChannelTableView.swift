@@ -23,6 +23,7 @@ struct ChannelTableView: NSViewRepresentable {
         table.rowHeight = 56
         table.usesAutomaticRowHeights = false
         table.style = .inset
+        table.backgroundColor = .clear
         table.allowsMultipleSelection = false
         table.allowsEmptySelection = true
         table.intercellSpacing = NSSize(width: 0, height: 0)
@@ -91,6 +92,8 @@ struct ChannelTableView: NSViewRepresentable {
         private var channels: [ChannelListItem] { parent?.channels ?? [] }
 
         func numberOfRows(in tableView: NSTableView) -> Int { channels.count }
+
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { RoomRowView() }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             let identifier = NSUserInterfaceItemIdentifier("ChannelCell")
@@ -180,6 +183,20 @@ final class ChannelNSTableView: NSTableView {
     }
 }
 
+/// A selected row is lit a little, rather than filled with the accent color (which would fight with
+/// the color of the room).
+final class RoomRowView: NSTableRowView {
+    override var isEmphasized: Bool {
+        get { false }
+        set {}
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        NSColor.labelColor.withAlphaComponent(0.13).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 10, dy: 1), xRadius: 12, yRadius: 12).fill()
+    }
+}
+
 /// Native row: number, logo, name with badges, now playing and progress.
 final class ChannelCellView: NSTableCellView {
     private let number = NSTextField(labelWithString: "")
@@ -210,6 +227,8 @@ final class ChannelCellView: NSTableCellView {
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         now.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         badges.setContentHuggingPriority(.required, for: .horizontal)
+        let barWidth = progress.widthAnchor.constraint(equalToConstant: 150)
+        barWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             number.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             number.widthAnchor.constraint(equalToConstant: 34),
@@ -228,17 +247,14 @@ final class ChannelCellView: NSTableCellView {
             now.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
             progress.leadingAnchor.constraint(equalTo: name.leadingAnchor),
             progress.topAnchor.constraint(equalTo: now.bottomAnchor, constant: 4),
-            progress.widthAnchor.constraint(equalToConstant: 150),
+            barWidth,
+            progress.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14),
             progress.heightAnchor.constraint(equalToConstant: 3),
         ])
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
-
-    override var backgroundStyle: NSView.BackgroundStyle {
-        didSet { progress.emphasized = backgroundStyle == .emphasized }
-    }
 
     @MainActor
     func configure(_ channel: ChannelListItem, nowNext: NowNext?) {
@@ -273,16 +289,14 @@ final class ChannelCellView: NSTableCellView {
 /// Thin progress bar (cheaper than NSProgressIndicator for many rows).
 final class ProgressBarView: NSView {
     var fraction: Double = 0 { didSet { needsDisplay = true } }
-    /// On a highlighted (accent-coloured) row.
-    var emphasized = false { didSet { if emphasized != oldValue { needsDisplay = true } } }
 
     override func draw(_ dirtyRect: NSRect) {
         let track = NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2)
-        (emphasized ? NSColor.white.withAlphaComponent(0.3) : .quaternaryLabelColor).setFill()
+        NSColor.quaternaryLabelColor.setFill()
         track.fill()
         var filled = bounds
         filled.size.width = bounds.width * CGFloat(min(1, max(0, fraction)))
-        (emphasized ? NSColor.white : NSColor.controlAccentColor).setFill()
+        NSColor.secondaryLabelColor.setFill()
         NSBezierPath(roundedRect: filled, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
     }
 }

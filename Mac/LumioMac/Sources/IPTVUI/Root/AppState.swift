@@ -20,6 +20,8 @@ public final class AppState {
     let vod: VODCatalog
     /// Release checks (inactive unless the build has a release feed).
     public let updates = UpdateController()
+    /// The color the main window is lit in.
+    let room = Room()
     @ObservationIgnored private let vodTracker = VODProgressTracker()
 
     /// Selected sidebar section in the main window. The app opens on Recents (or the first section

@@ -51,6 +51,11 @@ final class GuideModel: GuideGridDataSource {
         self.state = state
         self.scope = scope
         groupID = scope.fixedGroup?.id ?? state.live.selectedGroupID ?? "all"
+        // The Live TV page's list and guide are two views of one selection.
+        if scope == .liveTV, let channel = state.live.selectedChannel {
+            selectedChannel = channel
+            selectedProgramme = channel.epg.flatMap { state.live.nowNext[$0]?.now }
+        }
     }
 
     var groups: [ChannelGroup] { state.live.groups }
@@ -199,12 +204,18 @@ final class GuideModel: GuideGridDataSource {
     func select(_ channel: ChannelListItem, programme: Programme?, preview: Bool) {
         selectedChannel = channel
         selectedProgramme = programme
-        guard preview, scope != .liveTV || state.live.previewEnabled else { return }
+        state.room.follow(name: channel.name, image: channel.logoURL)
+        guard preview else { return }
         previewTask?.cancel()
         previewTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled,
-                  let item = try? state.environment.items.liveItem(providerID: channel.providerID, streamID: channel.streamID)
+            guard !Task.isCancelled else { return }
+            // On the Live TV page, selecting the channel there plays its preview (if that's on).
+            if scope == .liveTV {
+                state.live.selectedChannelID = channel.id
+                return
+            }
+            guard let item = try? state.environment.items.liveItem(providerID: channel.providerID, streamID: channel.streamID)
             else { return }
             state.hub.playPreview(item)
         }
@@ -229,12 +240,14 @@ struct GuideView: View {
     var scope: GuideScope = .all
     /// In the player overlay: closes it (the ✕ button, Esc or G).
     var onClose: (() -> Void)? = nil
+    /// On the Live TV page: where the group picker opens its sheets.
+    var groupSheet: Binding<ManagementSheet?>? = nil
     @State private var model: GuideModel?
 
     var body: some View {
         Group {
             if let model {
-                GuideContent(model: model, state: state, compact: compact, onClose: onClose)
+                GuideContent(model: model, state: state, compact: compact, onClose: onClose, groupSheet: groupSheet)
             } else {
                 ProgressView()
             }
@@ -250,6 +263,7 @@ private struct GuideContent: View {
     let state: AppState
     let compact: Bool
     let onClose: (() -> Void)?
+    let groupSheet: Binding<ManagementSheet?>?
 
     private var title: String {
         switch model.scope {
@@ -285,14 +299,14 @@ private struct GuideContent: View {
             EmptyState("Nothing Watched Yet", systemImage: "clock.arrow.circlepath",
                        message: "Channels you watch appear here, most recent first, with what's on now and next.") {
                 if state.isShown(.liveTV) {
-                    Button("Browse Live TV") { state.section = .liveTV }.buttonStyle(.borderedProminent)
+                    Button("Browse Live TV") { state.section = .liveTV }.buttonStyle(.room)
                 }
             }
         } else {
             EmptyState("No Favorite Channels", systemImage: "star",
                        message: "Right-click a channel in Live TV or Recents and choose Add to Favorites.") {
                 if state.isShown(.liveTV) {
-                    Button("Browse Live TV") { state.section = .liveTV }.buttonStyle(.borderedProminent)
+                    Button("Browse Live TV") { state.section = .liveTV }.buttonStyle(.room)
                 }
             }
         }
@@ -301,12 +315,12 @@ private struct GuideContent: View {
     private var content: some View {
         VStack(spacing: 0) {
             if !compact {
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .center, spacing: 26) {
                     PlayerView(controller: state.hub.preview, compact: true)
                         .aspectRatio(16 / 9, contentMode: .fit)
-                        .frame(height: 170)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.08)))
+                        .frame(height: 190)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(RoomGlow(room: state.room))
                         .onTapGesture(count: 2) {
                             if let channel = model.selectedChannel { model.activate(channel, programme: nil) }
                         }
@@ -315,11 +329,11 @@ private struct GuideContent: View {
                     }
                     Spacer()
                 }
-                .padding([.horizontal, .top])
-                .padding(.bottom, 8)
+                .padding(.horizontal, 22)
+                .padding(.top, 14)
+                .padding(.bottom, 14)
             }
             toolbar
-            Divider()
             GuideGridRepresentable(model: model, currentChannelID: state.currentChannel?.id, dark: compact, onClose: onClose)
         }
     }
@@ -336,10 +350,7 @@ private struct GuideContent: View {
                 .pickerStyle(.menu)
                 .frame(maxWidth: 260)
             case .liveTV:
-                // The group list beside the guide picks the group.
-                Text(model.groups.first { $0.id == model.groupID }?.name ?? "")
-                    .font(.headline)
-                    .lineLimit(1)
+                if let groupSheet { GroupPickerButton(model: state.live, sheet: groupSheet) }
             case .recents:
                 Label("Most recent first", systemImage: "clock.arrow.circlepath")
                     .font(.callout).foregroundStyle(.secondary)
@@ -367,7 +378,7 @@ private struct GuideContent: View {
                 .accessibilityLabel("Close Guide")
             }
         }
-        .padding(.horizontal)
+        .padding(.horizontal, compact ? 16 : 18)
         .padding(.vertical, 8)
     }
 }
@@ -386,24 +397,24 @@ private struct ProgrammeDetail: View {
                 }
             }
             if let programme {
-                Text(programme.title).font(.title2.weight(.semibold)).lineLimit(2)
+                Text(programme.title).font(.system(size: 26, weight: .bold)).tracking(-0.3).lineLimit(2)
                 HStack(spacing: 8) {
                     Text("\(programme.start.formatted(.dateTime.weekday(.abbreviated).hour().minute())) – \(programme.stop.formatted(date: .omitted, time: .shortened))")
                     if let episode = programme.episodeNumber { Text(episode) }
-                    if let category = programme.category { Text(category) }
+                    if let category = programme.category { Text(category).lineLimit(1) }
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 if let subtitle = programme.subtitle { Text(subtitle).font(.headline) }
                 if let summary = programme.summary {
-                    Text(summary).font(.callout).lineLimit(4).foregroundStyle(.secondary)
+                    Text(summary).font(.callout).lineLimit(3).foregroundStyle(.secondary)
                 }
                 if programme.start <= Date(), programme.stop > Date() {
-                    Button("Watch Now", action: watch).buttonStyle(.borderedProminent)
+                    Button("Watch Now", action: watch).buttonStyle(.room)
                 }
             } else if channel != nil {
                 Text("No programme selected").foregroundStyle(.secondary)
-                Button("Watch Channel", action: watch)
+                Button("Watch Channel", action: watch).buttonStyle(.room)
             } else {
                 Text("Select a programme to see what it is").foregroundStyle(.secondary)
             }
@@ -453,6 +464,7 @@ private struct GuideGridRepresentable: NSViewRepresentable {
 
     func updateNSView(_ container: GuideContainerView, context: Context) {
         container.grid.currentChannelID = currentChannelID
+        container.grid.groupName = model.scope.fixedGroup == nil ? model.groups.first { $0.id == model.groupID }?.name : nil
         container.grid.needsDisplay = true
     }
 }

@@ -178,7 +178,23 @@ python3 Tools/StreamHarness/harness.py --port 8097 --name "Harness Moved" --renu
 Add `-openSection settings` (any sidebar section) to open on a section, and `-snapshotAfter 6`
 to save the whole window after that many seconds. Snapshots go to the container's tmp folder,
 which Terminal can't read once Lumio is certificate-signed; `-snapshotStdout YES` also prints
-each one as a `SNAPSHOT-PNG name base64` line.
+each one as a `SNAPSHOT-PNG name base64` line. With it, `-windowWidth 1200 -windowHeight 750` sets the
+size, `-selectRow 3` selects a Live TV channel, `-scrollTo 300` scrolls the page, `-guideOverlay YES`
+plays the channel with the guide over it, and `-NSRequiresAquaSystemAppearance YES` shows light mode.
+
+## The look
+
+The main window is a room lit by what's selected ("room light"). `Room` (in `Common/Room.swift`) holds
+the color; pages call `room.follow(name:image:)` with a channel's logo or a title's poster.
+`RoomLight` in the shared core picks the color from the picture's pixels and makes every shade of it,
+and its tests check that text stays readable in any color, light or dark. So:
+
+- Put nothing opaque behind a page, or the room stops there.
+- Use the text color (`.primary` at some opacity) for selections, bars and buttons, not the accent
+  color, which fights with the room. The main button is `.buttonStyle(.room)`, the ones beside it
+  `.roomQuiet`.
+- Scrolling pages need `.fadesUnderToolbar()`, as the toolbar has no background.
+- Guide colors come from `GuideGenre`: the guide's category, else the channel's name, else the group's.
 
 Also: `IPTV_TRACE_LAUNCH=1 IPTV_DEV_DATABASE=launch IPTV_DEV_SEED=1 "<app>/Contents/MacOS/Lumio"`
 prints launch timings (any build; a throwaway library with 300 synthetic channels), and

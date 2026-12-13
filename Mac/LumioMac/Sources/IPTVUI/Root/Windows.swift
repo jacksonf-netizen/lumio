@@ -12,6 +12,7 @@ public struct GuideWindow: View {
 
     public var body: some View {
         GuideView(state: state)
+            .background(RoomBackground(room: state.room))
             .onDisappear {
                 // The guide window's preview shouldn't keep a connection after closing.
                 if !SidebarItem.withPreview.contains(state.section) {
