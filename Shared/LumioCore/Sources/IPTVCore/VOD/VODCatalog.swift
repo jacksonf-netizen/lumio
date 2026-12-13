@@ -130,8 +130,9 @@ public struct VODCatalog: Sendable {
                 arguments += [id.rawValue]
             }
             if let search = search?.trimmingCharacters(in: .whitespaces), !search.isEmpty {
-                conditions.append("m.name LIKE ?")
-                arguments += ["%\(search)%"]
+                // "%" and "_" stand for themselves, not for any text.
+                conditions.append(#"m.name LIKE ? ESCAPE '\'"#)
+                arguments += ["%" + search.replacing(/[\\%_]/, with: { "\\" + $0.output }) + "%"]
             }
             let isMovie = kind == .movie
             let order = recent

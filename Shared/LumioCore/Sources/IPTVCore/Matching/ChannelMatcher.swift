@@ -40,6 +40,8 @@ public enum ChannelMatcher {
 
         var groups: [String: Group] = [:]
         var order: [String] = []
+        // Groups the user linked a channel into: any channel may join those, that's what linking is for.
+        let linked = Set(overrides.compactMap { $0.action == .link ? $0.targetLogicalChannelID : nil })
         func group(_ id: String) -> Group? { groups[id] }
         func add(_ input: Input, to id: String) {
             if groups[id] == nil {
@@ -76,7 +78,7 @@ public enum ChannelMatcher {
                 continue
             }
             let base = "epg:\(epg)"
-            let id = slot(for: input, base: base, groups: groups, families: &families)
+            let id = slot(for: input, base: base, groups: groups, linked: linked, families: &families)
             add(input, to: id)
             let name = normalizedName(input.channel.name)
             if !name.isEmpty, !(nameIndex[name]?.contains(id) ?? false) {
@@ -102,7 +104,7 @@ public enum ChannelMatcher {
             if let id = joinable.first(where: { groups[$0]?.quality == quality }) ?? joinable.first {
                 add(input, to: id)
             } else {
-                let id = slot(for: input, base: "name:\(name)", groups: groups, families: &families)
+                let id = slot(for: input, base: "name:\(name)", groups: groups, linked: linked, families: &families)
                 add(input, to: id)
                 nameIndex[name, default: []].append(id)
             }
@@ -126,7 +128,7 @@ public enum ChannelMatcher {
 
     /// Picks the group for `input` among `base` and its variants ("base|hd", "base#2"…):
     /// a group this provider isn't in yet, preferring one with the same quality tag.
-    private static func slot(for input: Input, base: String, groups: [String: Group],
+    private static func slot(for input: Input, base: String, groups: [String: Group], linked: Set<String>,
                              families: inout [String: [String]]) -> String {
         let provider = input.channel.providerID
         let quality = qualityTag(input.channel.name)
@@ -142,7 +144,9 @@ public enum ChannelMatcher {
 
         var id = family.isEmpty ? base : (quality.isEmpty ? base : "\(base)|\(quality)")
         var n = 2
-        while family.contains(id) {
+        // The ID may also be in use outside this family: one channel's guide ID can be "bbc1|hd", the
+        // name a variant of "bbc1" gets.
+        while family.contains(id) || (!linked.contains(id) && groups[id]?.contains(provider: provider) == true) {
             id = "\(base)#\(n)"
             n += 1
         }
@@ -178,6 +182,8 @@ public enum ChannelMatcher {
         "hd": "hd", "720p": "hd", "ᴴᴰ": "hd", "ʰᵈ": "hd",
         "sd": "sd", "576p": "sd", "480p": "sd",
     ]
+    /// Raised marks, also found joined to a word ("SportᵁᴴᴰX"). In this order, as "ᵁᴴᴰ" contains "ᴴᴰ".
+    private static let raisedMarks = [("ᵁᴴᴰ", "uhd"), ("ᶠᴴᴰ", "fhd"), ("ᴴᴰ", "hd"), ("ʰᵈ", "hd")]
     private static let noiseTokens: Set<String> = [
         "hevc", "h265", "h264", "x265", "x264", "50fps", "60fps", "25fps", "fps", "raw", "vip", "backup",
         "multi", "multisub", "live", "tv", "channel", "hdr", "dolby", "ac3", "eac3",
@@ -215,10 +221,7 @@ public enum ChannelMatcher {
         for preferred in ["uhd", "fhd", "hd", "sd"] {
             if tokens.contains(where: { qualityTokens[$0] == preferred }) { return preferred }
         }
-        for (token, quality) in qualityTokens where token.unicodeScalars.contains(where: { !$0.isASCII }) {
-            if name.contains(token) { return quality }
-        }
-        return ""
+        return raisedMarks.first { name.contains($0.0) }?.1 ?? ""
     }
 
     /// A tidy display name: country prefix removed, original casing kept.

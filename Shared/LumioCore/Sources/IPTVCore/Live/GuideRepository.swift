@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// Guide reads for the grid and now/next. For each channel, uses the first provider in its
-/// `EPGRef.providers` that has data, otherwise whichever provider has the most; applies that
+/// `EPGRef.providers` that has data, otherwise whichever provider has the most (the first by ID of equals, so it's the same one each time); applies that
 /// provider's time offset. Only the requested channels and time window are read.
 public struct GuideRepository: Sendable {
     private let database: AppDatabase
@@ -56,7 +56,7 @@ public struct GuideRepository: Sendable {
         for ref in refs {
             guard let candidates = byKey[ref.epgID], !candidates.isEmpty else { continue }
             let provider = ref.providers.first { candidates[$0]?.isEmpty == false }
-                ?? candidates.max { $0.value.count < $1.value.count }!.key
+                ?? candidates.max { ($0.value.count, $1.key.rawValue) < ($1.value.count, $0.key.rawValue) }!.key
             let shift = offsets[provider] ?? 0
             result[ref] = (candidates[provider] ?? []).compactMap { programme, shifted in
                 var programme = programme

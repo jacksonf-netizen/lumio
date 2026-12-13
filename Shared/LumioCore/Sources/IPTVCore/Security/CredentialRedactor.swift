@@ -35,13 +35,13 @@ public enum CredentialRedactor {
             .sorted { $0.count > $1.count }
         for secret in secrets {
             var forms = [secret]
-            // Also the percent-encoded forms a URL may carry (strict and path-style encoding).
-            for allowed in [Self.unreserved, CharacterSet.urlPathAllowed] {
-                if let encoded = secret.addingPercentEncoding(withAllowedCharacters: allowed), encoded != secret {
-                    forms.append(encoded)
-                }
+            // Also the percent-encoded forms a URL may carry (strict and path-style encoding), and
+            // those encoded again, in an address given inside another one.
+            for allowed in [Self.unreserved, .urlPathAllowed, .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))] {
+                guard let encoded = secret.addingPercentEncoding(withAllowedCharacters: allowed) else { continue }
+                forms += [encoded, encoded.addingPercentEncoding(withAllowedCharacters: Self.unreserved) ?? encoded]
             }
-            for form in forms {
+            for form in Set(forms).sorted(by: { ($1.count, $0) < ($0.count, $1) }) {
                 result = replaceWholeToken(form, in: result)
             }
         }
@@ -53,9 +53,9 @@ public enum CredentialRedactor {
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
     /// Replaces `token` only where it isn't part of a longer word, so a password like "user" doesn't
-    /// turn "username" into "***name".
+    /// turn "username" into "***name". A percent code before it ("%2Fsecret") isn't part of a word.
     private static func replaceWholeToken(_ token: String, in text: String) -> String {
-        let pattern = "(?<![A-Za-z0-9])" + NSRegularExpression.escapedPattern(for: token) + "(?![A-Za-z0-9])"
+        let pattern = "(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))" + NSRegularExpression.escapedPattern(for: token) + "(?![A-Za-z0-9])"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return text }
         return regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text),
                                               withTemplate: NSRegularExpression.escapedTemplate(for: mask))

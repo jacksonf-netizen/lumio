@@ -152,11 +152,9 @@ public enum ServerURL {
             login = inPath
             path = segments[..<kind].joined(separator: "/")
         }
-        for endpoint in ["player_api.php", "get.php", "xmltv.php", "panel_api.php"]
-        where path.lowercased().hasSuffix("/" + endpoint) {
-            path = String(path.dropLast(endpoint.count + 1))
-        }
-        while path.hasSuffix("/") { path.removeLast() }
+        // Until nothing is left to take off ("/get.php/"), so reading the result again doesn't change it.
+        let endings = ["/player_api.php", "/get.php", "/xmltv.php", "/panel_api.php", "/"]
+        while let ending = endings.first(where: { path.lowercased().hasSuffix($0) }) { path.removeLast(ending.count) }
         components.path = path
 
         guard let url = components.url else { throw ServerURLError.invalid }

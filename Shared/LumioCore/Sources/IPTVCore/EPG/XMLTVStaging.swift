@@ -72,7 +72,8 @@ enum XMLTVStaging {
 /// chunks is judged correctly.
 ///
 /// XML only defines five named entities. Common HTML ones (`&nbsp;`, `&hellip;`, `&eacute;`…) are
-/// rewritten as numeric references; any other `&` is escaped.
+/// rewritten as numeric references; any other `&` is escaped. In a CDATA block `&` stands for itself,
+/// so those are left as they are.
 struct XMLSanitizer {
     /// Longest entity we recognise: `&#x10FFFF;` or a named one like `&hellip;`.
     private static let maxEntityLength = 12
@@ -94,7 +95,12 @@ struct XMLSanitizer {
     ]
     private static let escapedAmpersand = Array("&amp;".utf8)
 
+    private static let cdataOpening = Array("<![CDATA[".utf8)
+
     private var pending: [UInt8] = []
+    private var inCDATA = false
+    /// How many bytes of `<![CDATA[`, or of the `]]` that ends it, were just written.
+    private var openingMatched = 0, closingMatched = 0
 
     mutating func process(_ chunk: ArraySlice<UInt8>) -> Data {
         var input = pending
@@ -110,17 +116,25 @@ struct XMLSanitizer {
     }
 
     private mutating func filter(_ input: [UInt8], final: Bool) -> Data {
-        var output = Data()
+        var output: [UInt8] = []
         output.reserveCapacity(input.count + 64)
         var index = 0
         while index < input.count {
+            if !inCDATA, openingMatched == 0 {
+                // Nearly all of a guide is ordinary text: copied a run at a time.
+                let start = index
+                while index < input.count, Self.isOrdinary[Int(input[index])] { index += 1 }
+                output.append(contentsOf: input[start..<index])
+                guard index < input.count else { break }
+            }
             let byte = input[index]
-            if byte == UInt8(ascii: "&") {
+            if byte == UInt8(ascii: "&"), !inCDATA {
                 // Not enough bytes left to decide: wait for the next chunk.
                 if !final, input.count - index <= Self.maxEntityLength + 1, !Self.hasTerminator(input, from: index) {
                     pending = Array(input[index...])
-                    return output
+                    break
                 }
+                openingMatched = 0
                 switch Self.entity(in: input, at: index) {
                 case .keep(let length):
                     output.append(contentsOf: input[index..<(index + length)])
@@ -134,14 +148,36 @@ struct XMLSanitizer {
                 }
                 continue
             }
-            if byte >= 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D {
-                output.append(byte)
-            }
             // Other control characters are illegal in XML 1.0 and dropped.
+            if Self.isLegal(byte) {
+                output.append(byte)
+                noteCDATA(byte)
+            }
             index += 1
         }
-        return output
+        return Data(output)
     }
+
+    /// Follows the text written so far in and out of `<![CDATA[ … ]]>`.
+    private mutating func noteCDATA(_ byte: UInt8) {
+        if inCDATA {
+            if byte == UInt8(ascii: "]") {
+                closingMatched = min(2, closingMatched + 1)
+            } else {
+                if byte == UInt8(ascii: ">"), closingMatched == 2 { inCDATA = false }
+                closingMatched = 0
+            }
+        } else if byte == Self.cdataOpening[openingMatched] {
+            openingMatched += 1
+            if openingMatched == Self.cdataOpening.count { (inCDATA, openingMatched) = (true, 0) }
+        } else {
+            openingMatched = byte == UInt8(ascii: "<") ? 1 : 0
+        }
+    }
+
+    private static func isLegal(_ byte: UInt8) -> Bool { byte >= 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D }
+    /// By byte: legal, and neither "&" nor "<".
+    private static let isOrdinary = (0...255).map { isLegal(UInt8($0)) && $0 != 0x26 && $0 != 0x3C }
 
     private enum EntityAction {
         case keep(length: Int)

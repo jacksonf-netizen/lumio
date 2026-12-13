@@ -125,6 +125,8 @@ public final class PlaybackController {
     @ObservationIgnored private var lease: ConnectionLease?
     @ObservationIgnored private var networkAvailable = true
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    /// How far into a movie or episode playback got, so a reconnect goes on from there.
+    @ObservationIgnored private var reached: Double?
 
     private enum Input: Sendable {
         case engine(EngineEvent.Kind)
@@ -173,6 +175,7 @@ public final class PlaybackController {
         let previous = session
         previous?.cancel()
         self.item = item
+        reached = nil
         reconnectCount = 0
         lastError = nil
         setNotice(nil)
@@ -188,13 +191,10 @@ public final class PlaybackController {
         }
     }
 
-    /// Stops playback and releases the connection. Returns once the stream is closed.
+    /// Stops playback and releases the connection. Returns once the stream is closed. If something
+    /// else is played meanwhile, that waits for the stream to close and then plays.
     public func stop() async {
-        let previous = session
-        session = nil
-        previous?.cancel()
-        await previous?.value
-        await closeStream()
+        guard await endSession() else { return }
         item = nil
         plan = nil
         redactedURL = nil
@@ -202,10 +202,28 @@ public final class PlaybackController {
         transition(to: .idle, reason: "stop")
     }
 
-    /// Starts over after a failure, with a fresh attempt budget.
+    /// Ends the session and closes its stream. The closing is itself the session while it lasts, so a
+    /// `play` in between waits its turn. False when there was one: the player is in use again.
+    private func endSession() async -> Bool {
+        let previous = session
+        previous?.cancel()
+        let closing = Task {
+            await previous?.value
+            await closeStream()
+        }
+        session = closing
+        await closing.value
+        guard session == closing else { return false }
+        session = nil
+        return true
+    }
+
+    /// Starts over after a failure, with a fresh attempt budget. A film goes on from where it was.
     public func retry() {
         guard let item else { return }
+        let position = reached
         play(item)
+        reached = position
     }
 
     public func pause() {
@@ -218,6 +236,7 @@ public final class PlaybackController {
 
     public func seek(to seconds: Double) {
         engine?.seek(to: seconds)
+        if item?.isLive == false { reached = max(0, seconds) }
     }
 
     public func tracks() -> [MediaTrack] {
@@ -407,7 +426,7 @@ public final class PlaybackController {
         let credentials = deps.resolver.redactionCredentials(for: plan.source.providerID)
         redactedURL = CredentialRedactor.redact(url, credentials: credentials)
 
-        let request = EngineRequest(url: url, isLive: item.isLive, startPosition: item.startPosition,
+        let request = EngineRequest(url: url, isLive: item.isLive, startPosition: reached ?? item.startPosition,
                                     userAgent: deps.resolver.userAgent(for: plan.source.providerID),
                                     buffer: settings.buffer)
         let loadID = engine.load(request)
@@ -464,6 +483,8 @@ public final class PlaybackController {
                 let now = clock.now()
                 let sample = engine.metrics()
                 metrics = sample
+                // (The first second may still be the start, before the player has moved to its place.)
+                if !item.isLive, playingSince != nil, let position = sample.position, position >= 1 { reached = position }
                 if playingSince == nil {
                     if now.timeIntervalSince(openedAt) >= settings.openTimeout {
                         return networkAvailable ? .failed(EngineFailure(.timeout), playedFor: 0) : .networkLost
@@ -564,12 +585,8 @@ public final class PlaybackController {
     /// Another player needs our slot: stop now and wait for the stream to close.
     private func handlePreemption() async {
         Log.playback.notice("\(self.purpose.description, privacy: .public) preempted")
-        let current = session
-        session = nil
         lease = nil // already reassigned by the ConnectionManager
-        current?.cancel()
-        await current?.value
-        await stopEngine()
+        guard await endSession() else { return }
         transition(to: .preempted, reason: "connection needed elsewhere")
     }
 
