@@ -89,6 +89,23 @@ public enum SmokeTest {
                 if let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }),
                    let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution]) {
                     save(NSBitmapImageRep(cgImage: image), to: FileManager.default.temporaryDirectory.appendingPathComponent("smoke-screen.png"))
+                    // `-visit "630,520 sidebar:1 channel:3 settings"`: then click there in the window
+                    // (from its top left), pick that row of the sidebar or the channel list (lists
+                    // ignore clicks while another app is in front), or open that section, with a
+                    // picture after each (smoke-visit-1…).
+                    for (index, step) in (UserDefaults.standard.string(forKey: "visit") ?? "").split(separator: " ").enumerated() {
+                        if let section = SidebarItem(rawValue: String(step)) {
+                            state.section = section
+                        } else if let row = step.split(separator: ":").last.flatMap({ Int($0) }), step.contains(":") {
+                            pick(row: row, sidebar: step.hasPrefix("sidebar"), in: window)
+                        } else {
+                            click(step, in: window)
+                        }
+                        try? await Task.sleep(for: .seconds(2.5))
+                        guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .nominalResolution]) else { continue }
+                        save(NSBitmapImageRep(cgImage: image), to: FileManager.default.temporaryDirectory.appendingPathComponent("smoke-visit-\(index + 1).png"))
+                    }
+                    log("visit done")
                 }
             }
         }
@@ -1105,6 +1122,25 @@ public enum SmokeTest {
         if UserDefaults.standard.bool(forKey: "snapshotStdout") {
             print("SNAPSHOT-PNG \(url.deletingPathExtension().lastPathComponent) \(png.base64EncodedString())")
             fflush(stdout)
+        }
+    }
+
+    private static func pick(row: Int, sidebar: Bool, in window: NSWindow) {
+        func tables(in view: NSView) -> [NSTableView] { ((view as? NSTableView).map { [$0] } ?? []) + view.subviews.flatMap(tables) }
+        let found = window.contentView.map(tables) ?? []
+        guard let table = found.first(where: { ($0 is NSOutlineView) == sidebar }), row < table.numberOfRows else { return log("no row \(row)") }
+        table.selectRowIndexes([row], byExtendingSelection: false)
+    }
+
+    /// A click at "x,y" from the window's top left, sent straight to the window.
+    private static func click(_ point: Substring, in window: NSWindow) {
+        let numbers = point.split(separator: ",").compactMap { Double($0) }
+        guard numbers.count == 2 else { return log("can't click at \(point)") }
+        let place = NSPoint(x: numbers[0], y: window.frame.height - numbers[1])
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+            NSApp.postEvent(event, atStart: false)
         }
     }
 

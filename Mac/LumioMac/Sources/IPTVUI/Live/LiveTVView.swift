@@ -86,7 +86,7 @@ private struct ChannelStage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .onAppear { model.lightRoom() }
+        .lights(state.room, by: RoomSubject(model.selectedChannel))
     }
 }
 

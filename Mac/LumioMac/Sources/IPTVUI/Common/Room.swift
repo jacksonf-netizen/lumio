@@ -2,21 +2,46 @@ import AppKit
 import IPTVCore
 import SwiftUI
 
-/// The light the main window is in: it follows the selected channel's logo, or the movie's poster.
+/// What a page has selected or open, for the window to take its color from.
+struct RoomSubject: Hashable {
+    var name: String
+    var image: URL?
+
+    init?(_ channel: ChannelListItem?) {
+        guard let channel else { return nil }
+        (name, image) = (channel.name, channel.logoURL)
+    }
+
+    /// A movie's or series' own page; the pages that lead there have nothing selected.
+    init?(_ route: VODRoute?) {
+        switch route {
+        case .movie(let item), .series(let item): (name, image) = (item.displayName, item.posterURL)
+        case .category, nil: return nil
+        }
+    }
+}
+
+/// The light a window is in: Lumio's blue, until the page on screen has something selected or open.
+/// Pages say what that is with `.lights(_:by:)`.
 @MainActor
 @Observable
 final class Room {
     private(set) var light = RoomLight.lumio
-    @ObservationIgnored private var following: String?
+    @ObservationIgnored private var following: RoomSubject?
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    /// Takes the color of `image`. Without one (or with a grey one) it's the steady color of `name`.
-    func follow(name: String, image url: URL?) {
-        let key = "\(name)|\(url?.absoluteString ?? "")"
-        guard key != following else { return }
-        following = key
+    /// Takes the color of the subject's picture. Without one (or with a grey one) it's the steady
+    /// color of its name; with no subject, Lumio's blue.
+    fileprivate func follow(_ subject: RoomSubject?) {
+        guard subject != following else { return }
+        following = subject
         task?.cancel()
-        guard let url else {
+        guard let subject else {
+            light = .lumio
+            return
+        }
+        let name = subject.name
+        guard let url = subject.image else {
             light = RoomLight(name: name)
             return
         }
@@ -114,6 +139,16 @@ struct RoomProgress: View {
 }
 
 extension View {
+    /// Lights the window by what this page has selected or open; nil is Lumio's blue. Every page of
+    /// the main window needs one (or a page inside it), so the last page's color doesn't stay.
+    /// - Parameter active: false when a page inside this one says it instead.
+    func lights(_ room: Room, by subject: RoomSubject?, active: Bool = true) -> some View {
+        // Tied to the page on screen, not to its model: models outlive their pages.
+        onChange(of: active ? .some(subject) : RoomSubject??.none, initial: true) { _, now in
+            if let now { room.follow(now) }
+        }
+    }
+
     /// For a page that scrolls up under the toolbar, which has no background of its own here: the
     /// page fades out behind the title and buttons instead of running into them.
     func fadesUnderToolbar() -> some View { modifier(FadesUnderToolbar()) }

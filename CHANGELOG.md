@@ -8,6 +8,11 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+- The window is Lumio's blue whenever nothing is selected, and always in Settings. It takes another
+  color only from the channel you've selected, or the movie or series you've opened.
+- Fixed: after leaving a movie or series, or going to another page, the window kept its color.
+- Settings is now at the bottom left of the window, with an icon.
+
 ## 0.6.0 — 2026-12-12
 
 A new look: the window takes its color from what you're watching, with a bigger picture in Live TV

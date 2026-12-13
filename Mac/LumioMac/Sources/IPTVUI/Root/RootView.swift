@@ -38,6 +38,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Hashable, Sendable 
 public struct RootView: View {
     @Bindable private var state: AppState
     @State private var windowSize = CGSize(width: 1280, height: 800)
+    @Environment(\.controlActiveState) private var activeState
     /// Seconds from process start to the main window's first appearance (launch performance).
     nonisolated(unsafe) public static var firstAppearance: Double?
     nonisolated public static var secondsSinceLaunch: Double { Date().timeIntervalSince(ProcessInfo.processInfo.launchDate) }
@@ -70,34 +71,19 @@ public struct RootView: View {
                             }
                         }
                     }
-                    Section {
-                        Label {
-                            HStack {
-                                Text(SidebarItem.settings.title)
-                                Spacer()
-                                if !state.providers.unreachable.isEmpty {
-                                    Circle().fill(.red).frame(width: 7, height: 7)
-                                        .help("A provider's server links are all down")
-                                        .accessibilityLabel("Problem with a provider")
-                                }
-                            }
-                        } icon: {
-                            Image(systemName: SidebarItem.settings.systemImage)
-                        }
-                        .fontWeight(state.section == .settings ? .semibold : .regular)
-                        .tag(SidebarItem.settings)
-                    }
                 }
                 .labelStyle(.titleOnly)
-                .font(.system(size: 15))
                 .scrollContentBackground(.hidden)
                 .background(RoomBackground(room: state.room, windowSize: windowSize))
                 .navigationSplitViewColumnWidth(min: 150, ideal: 170, max: 240)
                 // Background refreshes show at the foot of the sidebar, like Mail's activity. (In
                 // the toolbar it took the space Settings needs for its tabs.)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    SyncActivityIndicator(model: state.providers)
-                        .animation(.easeInOut(duration: 0.2), value: state.providers.isSyncing)
+                    VStack(spacing: 0) {
+                        SyncActivityIndicator(model: state.providers)
+                            .animation(.easeInOut(duration: 0.2), value: state.providers.isSyncing)
+                        settingsButton
+                    }
                 }
             } detail: {
                 detail(for: state.section)
@@ -141,6 +127,34 @@ public struct RootView: View {
         }
     }
 
+    /// Settings sits apart from the list, at the foot of the sidebar, and looks like one of its rows.
+    private var settingsButton: some View {
+        let selected = state.section == .settings
+        return Button { state.section = .settings } label: {
+            HStack(spacing: 7) {
+                Image(systemName: SidebarItem.settings.systemImage)
+                Text(SidebarItem.settings.title)
+                Spacer(minLength: 0)
+                if !state.providers.unreachable.isEmpty {
+                    Circle().fill(.red).frame(width: 7, height: 7)
+                        .help("A provider's server links are all down")
+                        .accessibilityLabel("Problem with a provider")
+                }
+            }
+            .font(.body)
+            .fontWeight(selected ? .semibold : .regular)
+            // The list's rows dim like this when another window is in front.
+            .opacity(activeState == .inactive ? 0.45 : 1)
+            .padding(.horizontal, 6)
+            .frame(height: 32)
+            .background(.primary.opacity(selected ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .padding(10)
+    }
+
     private func sidebarRow(_ item: SidebarItem) -> some View {
         Label(item.title, systemImage: item.systemImage)
             .fontWeight(state.section == item ? .semibold : .regular)
@@ -151,6 +165,7 @@ public struct RootView: View {
     private func detail(for item: SidebarItem) -> some View {
         if item != .settings, state.providers.loaded, state.providers.providers.isEmpty {
             NoProvidersView { state.section = .settings }
+                .lights(state.room, by: nil)
         } else {
             switch item {
             case .recents:
@@ -161,6 +176,7 @@ public struct RootView: View {
                 FavoritesView(state: state)
             case .settings:
                 SettingsView(state: state)
+                    .lights(state.room, by: nil)
             case .movies:
                 VODHomeView(state: state, kind: .movie)
             case .series:
@@ -224,6 +240,7 @@ struct FavoritesView: View {
                 }
             }
         }
+        .lights(state.room, by: RoomSubject(path.last), active: tab != .channels)
         .task { await load() }
         .onChange(of: path.isEmpty) { _, empty in if empty { Task { await load() } } }
     }

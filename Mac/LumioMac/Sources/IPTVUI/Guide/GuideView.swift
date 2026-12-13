@@ -204,7 +204,6 @@ final class GuideModel: GuideGridDataSource {
     func select(_ channel: ChannelListItem, programme: Programme?, preview: Bool) {
         selectedChannel = channel
         selectedProgramme = programme
-        state.room.follow(name: channel.name, image: channel.logoURL)
         guard preview else { return }
         previewTask?.cancel()
         previewTask = Task {
@@ -242,12 +241,14 @@ struct GuideView: View {
     var onClose: (() -> Void)? = nil
     /// On the Live TV page: where the group picker opens its sheets.
     var groupSheet: Binding<ManagementSheet?>? = nil
+    /// The Guide window's own light; the main window's otherwise.
+    var room: Room? = nil
     @State private var model: GuideModel?
 
     var body: some View {
         Group {
             if let model {
-                GuideContent(model: model, state: state, compact: compact, onClose: onClose, groupSheet: groupSheet)
+                GuideContent(model: model, state: state, compact: compact, onClose: onClose, groupSheet: groupSheet, room: room ?? state.room)
             } else {
                 ProgressView()
             }
@@ -264,6 +265,7 @@ private struct GuideContent: View {
     let compact: Bool
     let onClose: (() -> Void)?
     let groupSheet: Binding<ManagementSheet?>?
+    let room: Room
 
     private var title: String {
         switch model.scope {
@@ -283,6 +285,8 @@ private struct GuideContent: View {
             }
         }
         .navigationTitle(compact ? "" : title)
+        // (Over the player it isn't a page: the one underneath keeps its light.)
+        .lights(room, by: RoomSubject(model.selectedChannel), active: !compact)
         .onChange(of: state.live.groups) { model.reloadChannels() }
         .onChange(of: state.live.selectedGroupID) { _, id in
             if model.scope == .liveTV { model.groupID = id ?? "all" }
@@ -320,7 +324,7 @@ private struct GuideContent: View {
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .frame(height: 190)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .background(RoomGlow(room: state.room))
+                        .background(RoomGlow(room: room))
                         .onTapGesture(count: 2) {
                             if let channel = model.selectedChannel { model.activate(channel, programme: nil) }
                         }

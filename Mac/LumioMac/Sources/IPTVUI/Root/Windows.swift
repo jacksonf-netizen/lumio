@@ -5,14 +5,15 @@ import IPTVCore
 /// Standalone guide window.
 public struct GuideWindow: View {
     let state: AppState
+    @State private var room = Room()
 
     public init(state: AppState) {
         self.state = state
     }
 
     public var body: some View {
-        GuideView(state: state)
-            .background(RoomBackground(room: state.room))
+        GuideView(state: state, room: room)
+            .background(RoomBackground(room: room))
             .onDisappear {
                 // The guide window's preview shouldn't keep a connection after closing.
                 if !SidebarItem.withPreview.contains(state.section) {
