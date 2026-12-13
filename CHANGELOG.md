@@ -8,6 +8,11 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+## 0.7.1 — 2026-12-13
+
+Refresh All now shows that it's working, and what it changed: new channel names, channels added, or
+that everything was already up to date.
+
 - Refresh All shows that it's working from the moment you click, and then what it did: "12 channel
   names changed, 3 channels added, guide updated", or that you were already up to date. The result
   shows in the sidebar too, so you can start it from any page with ⇧⌘R.
