@@ -46,14 +46,21 @@ Mac:
 - CI (GitHub Actions) builds and tests the app on every PR, so changes made elsewhere still get
   checked there.
 
-## Where things stand (2026-12-12)
+## Where things stand (2026-12-13)
 
-- 0.5.1 is the latest release (2026-12-12): faster refreshes of big providers, and the first release
-  without an APK. Jackson discontinued the Android TV app the same day to focus on the Mac:
-  `AndroidTV/`, the `IPTVBridge` JSON bridge, its CI and docs were removed (they're in git history
-  up to commit d2336fa). Releases no longer carry an APK, and `publish.sh` writes only `mac=` in the
-  release marker; `UpdateChecker` ignores the `android=` entries of older releases. TVs that have it
-  keep working but get no updates.
+- 0.6.0 is the latest release (2026-12-13): the "room light" look (the window takes its color from
+  what's selected; rules in `Docs/Mac/development.md`, "The look"), Live TV groups in a menu above the
+  channels, faster browsing with big providers, and bugs found by property tests
+  (`Docs/Shared/invariants.md`).
+- Jackson discontinued the Android TV app on 2026-12-12 to focus on the Mac: `AndroidTV/`, the
+  `IPTVBridge` JSON bridge, its CI and docs were removed (they're in git history up to commit
+  d2336fa). Since 0.5.1 releases carry no APK, and `publish.sh` writes only `mac=` in the release
+  marker; `UpdateChecker` ignores the `android=` entries of older releases. TVs that have it keep
+  working but get no updates.
+- GitHub's Mac builds with an older Xcode (26.6) than Jackson's (27): long expressions that compile
+  here can fail there, so write them out in steps.
+- `IPTV_DEV_DATABASE` / `-databaseName` libraries are deleted at every launch, so they can't show
+  whether an upgrade keeps data. Compare the two versions' cores on one database file instead.
 - The refresh speed-up: the search index is rebuilt once per bulk store, and `CatalogRelinker`
   cleans each name only when needed, once. Time such changes in a release build and include the
   whole store (55,000 channels with favorites: 40.7 s in 0.5.0, 0.44 s in 0.5.1).
