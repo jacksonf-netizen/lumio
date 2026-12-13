@@ -94,7 +94,8 @@ public struct RoomLight: Hashable, Sendable {
     /// - Parameter pixels: red, green, blue and opacity (0 to 255) for each pixel in turn.
     public init?(pixels: [UInt8]) {
         // Each colorful pixel votes for its hue, 10° at a time; stronger colors count for more.
-        var votes = [(count: Double, weight: Double, a: Double, b: Double)](repeating: (0, 0, 0, 0), count: 36)
+        typealias Votes = (count: Double, weight: Double, a: Double, b: Double)
+        var votes = [Votes](repeating: (0, 0, 0, 0), count: 36)
         var solid = 0, colorful = 0
         for start in stride(from: 0, to: pixels.count - pixels.count % 4, by: 4) where pixels[start + 3] >= 128 {
             solid += 1
@@ -113,9 +114,16 @@ public struct RoomLight: Hashable, Sendable {
         // A few colored pixels at the edge of a white logo aren't its color.
         guard colorful * 25 >= solid, colorful > 0 else { return nil }
         // Neighbours count too, so a hue that straddles two slots isn't beaten by a smaller one.
-        func total(_ slot: Int) -> (count: Double, weight: Double, a: Double, b: Double) {
-            [votes[(slot + 35) % 36], votes[slot], votes[(slot + 1) % 36]]
-                .reduce((0, 0, 0, 0)) { ($0.0 + $1.count, $0.1 + $1.weight, $0.2 + $1.a, $0.3 + $1.b) }
+        // (Written out step by step: as one expression, older compilers give up on it.)
+        func total(_ slot: Int) -> Votes {
+            var sum = votes[slot]
+            for neighbour in [(slot + 35) % 36, (slot + 1) % 36] {
+                sum.count += votes[neighbour].count
+                sum.weight += votes[neighbour].weight
+                sum.a += votes[neighbour].a
+                sum.b += votes[neighbour].b
+            }
+            return sum
         }
         let best = (0..<36).map(total).max { $0.weight < $1.weight }!
         self.init(hue: atan2(best.b, best.a) * 180 / .pi, strength: min(0.16, max(0.07, best.weight / best.count)))

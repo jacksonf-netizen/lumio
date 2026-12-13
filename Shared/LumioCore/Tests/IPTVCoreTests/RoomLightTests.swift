@@ -31,8 +31,22 @@ struct RoomLightTests {
     }
 
     @Test func textIsReadableInEveryRoom() {
-        forAll(2_000, { random in random.list(0...60) { [UInt8($0.int(0...255)), UInt8($0.int(0...255)), UInt8($0.int(0...255)), 255] }.flatMap { $0 } },
-               shrink: { pixels in stride(from: 0, to: pixels.count, by: 4).map { Array(pixels[..<$0] + pixels[($0 + 4)...]) } }) { pixels in
+        func picture(_ random: inout SeededGenerator) -> [UInt8] {
+            var pixels: [UInt8] = []
+            for _ in 0..<random.int(0...60) {
+                for _ in 0..<3 { pixels.append(UInt8(random.int(0...255))) }
+                pixels.append(255)
+            }
+            return pixels
+        }
+        func withoutOnePixel(_ pixels: [UInt8]) -> [[UInt8]] {
+            stride(from: 0, to: pixels.count, by: 4).map { start in
+                var fewer = pixels
+                fewer.removeSubrange(start..<start + 4)
+                return fewer
+            }
+        }
+        forAll(2_000, { picture(&$0) }, shrink: { withoutOnePixel($0) }) { pixels in
             guard let light = RoomLight(pixels: pixels) else { return nil }
             return unreadable(light)
         }
