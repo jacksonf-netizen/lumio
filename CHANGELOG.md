@@ -8,6 +8,11 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-12
+
+A new look: the window takes its color from what you're watching, with a bigger picture in Live TV
+and a guide colored by kind of programme. Big providers are also quicker to browse.
+
 - A new look. The window takes its color from the channel you've selected, like the glow behind a TV:
   red on one channel, blue on the next. Movies and series light it with their poster.
 - Live TV shows a much bigger picture, with what's on, how long is left and what's next under it.
