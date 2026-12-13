@@ -82,6 +82,8 @@ public struct RefreshParts: OptionSet, Sendable, Hashable {
 }
 
 public enum SyncStep: String, Sendable, Equatable {
+    /// Trying the provider's server links, before a refresh the user asked for.
+    case links
     case account, live, movies, series, guide, matching
     /// The guide links the user added (`GuideLinkStore`), after the provider's own guide.
     case guideLinks
@@ -91,7 +93,7 @@ public enum SyncEvent: Sendable, Equatable {
     case started(ProviderID)
     case step(ProviderID, SyncStep)
     case guideProgress(ProviderID, programmes: Int)
-    case finished(ProviderID, error: String?)
+    case finished(ProviderID, SyncReport)
 }
 
 public struct SyncReport: Sendable, Equatable {
@@ -162,16 +164,18 @@ public actor CatalogSyncService {
 
     /// Refreshes one provider. A refresh already running for it is shared, unless `restart` is set
     /// (after its login or address changed, the running one still uses the old details): then it's
-    /// cancelled and a new one starts.
+    /// cancelled and a new one starts. `checkLinks` first tries all its server links (dead ones too),
+    /// so the refresh runs on the best one that works.
     @discardableResult
-    public func refresh(_ providerID: ProviderID, parts: RefreshParts = .all, restart: Bool = false) async -> SyncReport {
+    public func refresh(_ providerID: ProviderID, parts: RefreshParts = .all, restart: Bool = false,
+                        checkLinks: Bool = false) async -> SyncReport {
         if restart, let existing = running[providerID] {
             existing.cancel()
             _ = await existing.value
             if running[providerID] == existing { running[providerID] = nil }
         }
         if let existing = running[providerID] { return await existing.value }
-        let task = Task { await self.performRefresh(providerID, parts: parts) }
+        let task = Task { await self.performRefresh(providerID, parts: parts, checkLinks: checkLinks) }
         running[providerID] = task
         let report = await task.value
         // A restart may have replaced it with a newer run meanwhile.
@@ -181,13 +185,13 @@ public actor CatalogSyncService {
 
     /// Refreshes every enabled provider whose data is older than the configured intervals.
     /// Called at launch and periodically; returns immediately for fresh providers.
-    public func refreshStale(force: Bool = false) async {
+    public func refreshStale(force: Bool = false, checkLinks: Bool = false) async {
         let list = (try? providers.all().filter(\.isEnabled)) ?? []
         await withTaskGroup(of: Void.self) { group in
             for provider in list {
                 let parts = force ? RefreshParts.all : stalePart(of: provider)
                 guard !parts.isEmpty else { continue }
-                group.addTask { await self.refresh(provider.id, parts: parts) }
+                group.addTask { await self.refresh(provider.id, parts: parts, checkLinks: checkLinks) }
             }
         }
     }
@@ -212,14 +216,19 @@ public actor CatalogSyncService {
         return parts
     }
 
-    private func performRefresh(_ providerID: ProviderID, parts: RefreshParts) async -> SyncReport {
+    private func performRefresh(_ providerID: ProviderID, parts: RefreshParts, checkLinks: Bool) async -> SyncReport {
         var report = SyncReport(providerID: providerID)
         emit(.started(providerID))
         Log.sync.info("Refresh \(providerID, privacy: .public) parts=\(parts.rawValue)")
 
+        if checkLinks, let servers {
+            // Part of the refresh, so that it shows: a link that doesn't answer takes a while.
+            emit(.step(providerID, .links))
+            await servers.recheck(providerID, includingDead: true)
+        }
         guard var provider = try? providers.provider(id: providerID) else {
             report.error = "Provider not found"
-            emit(.finished(providerID, error: report.error))
+            emit(.finished(providerID, report))
             return report
         }
 
@@ -367,7 +376,7 @@ public actor CatalogSyncService {
             ? nil
             : report.partErrors.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.key.rawValue): \($0.value)" }.joined(separator: "\n")
         try? providers.updateStatus(provider)
-        emit(.finished(providerID, error: provider.lastError))
+        emit(.finished(providerID, report))
         Log.sync.info("Refresh \(providerID, privacy: .public) done; errors: \(report.partErrors.count)")
         return report
     }
@@ -380,7 +389,7 @@ public actor CatalogSyncService {
         try? providers.updateStatus(provider)
         let id = provider.id
         Log.sync.error("Refresh \(id, privacy: .public) failed: \(text, privacy: .public)")
-        emit(.finished(id, error: text))
+        emit(.finished(id, report))
         return report
     }
 

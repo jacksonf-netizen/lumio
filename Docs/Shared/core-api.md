@@ -45,7 +45,7 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 | Type | Purpose |
 |---|---|
 | `CatalogRepository` | Diff-based `replaceCategories/Channels/Movies/Series`, details writes, counts. Only changed rows are written. |
-| `CatalogSyncService` (actor) | `refresh(_:parts:)`, `refreshStale(force:)`, `cancel`, `events()` → `SyncEvent` stream. One refresh per provider at a time. |
+| `CatalogSyncService` (actor) | `refresh(_:parts:checkLinks:)`, `refreshStale(force:checkLinks:)`, `cancel`, `events()` → `SyncEvent` stream. One refresh per provider at a time. `RefreshSummary` says what the reports changed. |
 | `EPGImporter` | `importGuide(file:providerID:window:progress:)`: streaming gzip/XML import in batches. |
 | `XMLTVParser`, `XMLTVStaging` (internal) | SAX parsing; gzip inflate + repair of bare `&`, HTML entities and control characters. |
 | `GuideRepository` | Programme reads for a channel set and time window, applying each provider's time offset; `nowNext`. |

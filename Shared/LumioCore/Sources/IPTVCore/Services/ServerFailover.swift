@@ -48,8 +48,9 @@ public actor ServerFailover: ServerHealth {
     private let pacing: TimeInterval
 
     private var running: [ProviderID: Task<Outcome, Never>] = [:]
-    /// When the address in use last answered; a stream failing soon after isn't the server's fault.
-    private var lastAnswered: [ProviderID: Date] = [:]
+    /// The address in use that last answered, and when; a stream on it failing soon after isn't the
+    /// server's fault.
+    private var lastAnswered: [ProviderID: (url: URL, at: Date)] = [:]
     static let trustAnswerFor: TimeInterval = 20
 
     public init(database: AppDatabase, secrets: any SecretStore, transport: any HTTPTransport = URLSessionTransport(),
@@ -82,10 +83,10 @@ public actor ServerFailover: ServerHealth {
     }
 
     /// Rechecks every enabled provider (at launch and every few hours).
-    public func recheckAll(includingDead: Bool = false) async {
+    public func recheckAll() async {
         let ids = ((try? providers.all()) ?? []).filter(\.isEnabled).map(\.id)
         await withTaskGroup(of: Void.self) { group in
-            for id in ids { group.addTask { _ = await self.recheck(id, includingDead: includingDead) } }
+            for id in ids { group.addTask { _ = await self.recheck(id) } }
         }
     }
 
@@ -97,7 +98,8 @@ public actor ServerFailover: ServerHealth {
     }
 
     public func streamFailed(providerID id: ProviderID) async -> Bool {
-        if let answered = lastAnswered[id], clock.now().timeIntervalSince(answered) < Self.trustAnswerFor { return false }
+        if let answered = lastAnswered[id], clock.now().timeIntervalSince(answered.at) < Self.trustAnswerFor,
+           answered.url == (try? providers.provider(id: id))?.serverURL { return false }
         if case .switched = await ensureWorking(id) { return true }
         return false
     }
@@ -147,7 +149,7 @@ public actor ServerFailover: ServerHealth {
             case .offline, .cancelled: break
             }
         }
-        if results[active]?.isUp == true { lastAnswered[id] = now }
+        if results[active]?.isUp == true { lastAnswered[id] = (active, now) }
 
         // A link that accepts the login beats one that only answers: "wrong password" from one link
         // while another logs in means that address now belongs to someone else's panel. When none
@@ -162,7 +164,7 @@ public actor ServerFailover: ServerHealth {
         }
         guard best != active else { return .working }
         try? providers.setActive(best, for: id)
-        lastAnswered[id] = now
+        lastAnswered[id] = (best, now)
         Log.app.notice("Provider \(id, privacy: .public) switched to server link \(links.firstIndex { $0.url == best }.map { $0 + 1 } ?? 0)")
         return .switched(to: best)
     }

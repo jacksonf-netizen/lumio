@@ -64,7 +64,7 @@ struct LumioApp: App {
             if let state {
                 UpdateCommands(state: state)
                 PlaybackCommands(state: state)
-                ProviderCommands(environment: state.environment)
+                ProviderCommands(state: state)
                 #if DEBUG
                 DebugCommands(environment: state.environment)
                 #endif

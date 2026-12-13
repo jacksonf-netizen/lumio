@@ -414,6 +414,7 @@ public enum SmokeTest {
         await watchingReloadsOnlyRecents(state: state, t: t)
         await regions(state: state, t: t)
         sidebarSections(state: state, t: t)
+        await refreshAll(state: state, t: t)
         await settingsTabs(state: state, t: t)
 
         // Search and backup
@@ -637,6 +638,17 @@ public enum SmokeTest {
         UserDefaults.standard.set("providers", forKey: "settingsTab")
         let restored = ((try? await state.liveCatalog.allChannels()) ?? []).count
         log("\(t()) \(restored == before.count ? "" : "FAIL ")showed US again: \(restored) channels")
+    }
+
+    /// Refresh All shows that it started at once, and says what it did when it's done.
+    private static func refreshAll(state: AppState, t: () -> String) async {
+        state.refreshAllProviders()
+        try? await Task.sleep(for: .milliseconds(300))
+        let started = state.providers.isSyncing
+        let step = state.providers.syncDetail ?? state.providers.syncTitle
+        for _ in 0..<300 where state.providers.notice == nil { try? await Task.sleep(for: .milliseconds(200)) }
+        let notice = state.providers.notice
+        log("\(t()) \(started && notice != nil ? "" : "FAIL ")refresh all: showed '\(step)', then '\(notice?.title ?? "nothing")': \(notice?.summary.text ?? "")")
     }
 
     /// Settings → General → Sidebar: a section switched off leaves the sidebar, the window moves off

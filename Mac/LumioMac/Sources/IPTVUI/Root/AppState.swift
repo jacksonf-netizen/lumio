@@ -92,6 +92,9 @@ public final class AppState {
         section = SidebarItem.allCases.first(where: isShown) ?? .settings
     }
 
+    /// Refreshes every provider, as the button in Settings does.
+    public func refreshAllProviders() { providers.refreshAll() }
+
     // MARK: Watching live TV
 
     /// Plays a channel in the main player and shows the player.

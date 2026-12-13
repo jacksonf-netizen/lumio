@@ -206,7 +206,8 @@ struct FavoritesView: View {
     }
 }
 
-/// Small activity row at the bottom of the sidebar while providers refresh in the background.
+/// Small activity row at the bottom of the sidebar while providers refresh in the background, and
+/// what changed once a refresh the user asked for is done.
 struct SyncActivityIndicator: View {
     let model: ProvidersViewModel
 
@@ -227,6 +228,20 @@ struct SyncActivityIndicator: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .help("Updating channels, movies and the guide in the background. Everything stays usable.")
+            .transition(.opacity)
+        } else if let notice = model.notice {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: notice.summary.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(notice.summary.failed ? .orange : .green)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(notice.title).font(.caption.weight(.medium)).lineLimit(1)
+                    Text(notice.summary.text).font(.caption2).foregroundStyle(.secondary).lineLimit(3)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .accessibilityElement(children: .combine)
             .transition(.opacity)
         }
     }

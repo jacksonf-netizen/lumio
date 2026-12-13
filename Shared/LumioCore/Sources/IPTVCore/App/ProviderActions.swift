@@ -59,20 +59,16 @@ extension AppEnvironment {
     /// Refreshes one provider in the background. Checks its server links first (dead ones too: the
     /// user asked), so the refresh runs on the best one that works.
     public func refreshProvider(_ id: ProviderID, parts: RefreshParts = .all, restart: Bool = false) {
-        let sync = self.sync, servers = self.servers
+        let sync = self.sync
         Task.detached(priority: .utility) {
-            await servers.recheck(id, includingDead: true)
-            await sync.refresh(id, parts: parts, restart: restart)
+            await sync.refresh(id, parts: parts, restart: restart, checkLinks: true)
         }
     }
 
     /// Refreshes every provider in the background, links first.
     public func refreshAllProviders() {
-        let sync = self.sync, servers = self.servers
-        Task.detached(priority: .utility) {
-            await servers.recheckAll(includingDead: true)
-            await sync.refreshStale(force: true)
-        }
+        let sync = self.sync
+        Task.detached(priority: .utility) { await sync.refreshStale(force: true, checkLinks: true) }
     }
 
     /// The provider's links as an editor shows them, one per line.
@@ -96,6 +92,7 @@ extension SyncStep {
     /// What a refresh is doing, as the apps show it.
     public var label: String {
         switch self {
+        case .links: "Checking server links…"
         case .account: "Checking account…"
         case .live: "Updating channels…"
         case .movies: "Updating movies…"

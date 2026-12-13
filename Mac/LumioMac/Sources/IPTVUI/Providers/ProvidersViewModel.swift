@@ -8,6 +8,18 @@ struct ProviderStatus: Equatable {
     var usage: ConnectionUsage?
 }
 
+/// How a provider's last refresh went (since the app opened).
+struct RefreshResult: Equatable {
+    var summary: RefreshSummary
+    var time: Date
+}
+
+/// Shown for a few seconds when a refresh the user asked for ends.
+struct RefreshNotice: Equatable {
+    var title: String
+    var summary: RefreshSummary
+}
+
 @MainActor
 @Observable
 final class ProvidersViewModel {
@@ -19,6 +31,8 @@ final class ProvidersViewModel {
     private(set) var links: [ProviderID: [ServerLink]] = [:]
     /// Providers currently refreshing, with their current step.
     private(set) var syncing: [ProviderID: String] = [:]
+    private(set) var results: [ProviderID: RefreshResult] = [:]
+    private(set) var notice: RefreshNotice?
     var errorMessage: String?
 
     var isSyncing: Bool { !syncing.isEmpty }
@@ -43,6 +57,10 @@ final class ProvidersViewModel {
     private let environment: AppEnvironment
     private var service: ProviderService { environment.providers }
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    /// Refreshes the user asked for that haven't ended, and the reports of those that have.
+    @ObservationIgnored private var asked: Set<ProviderID> = []
+    @ObservationIgnored private var reports: [SyncReport] = []
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -100,9 +118,34 @@ final class ProvidersViewModel {
             syncing[id] = step.label
         case .guideProgress(let id, let count):
             syncing[id] = "Guide: \(count.formatted()) programmes"
-        case .finished(let id, _):
+        case .finished(let id, let report):
             syncing[id] = nil
+            results[id] = RefreshResult(summary: RefreshSummary([report]), time: .now)
             reloadStatus()
+            if asked.remove(id) != nil {
+                reports.append(report)
+                if asked.isEmpty { showNotice() }
+            }
+        }
+    }
+
+    /// Remembers that the user asked, so that they're told when it's done. Background refreshes
+    /// come and go without a notice.
+    private func ask(for ids: [ProviderID]) {
+        if asked.isEmpty { reports = [] }
+        asked.formUnion(ids)
+        notice = nil
+    }
+
+    private func showNotice() {
+        let summary = RefreshSummary(reports)
+        let name = reports.count == 1 ? providers.first { $0.id == reports[0].providerID }?.name : nil
+        let what = name ?? (reports.count == 1 ? "Provider" : "\(reports.count) providers")
+        notice = RefreshNotice(title: summary.failed ? "Refresh problem" : "\(what) refreshed", summary: summary)
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.notice = nil }
         }
     }
 
@@ -188,10 +231,14 @@ final class ProvidersViewModel {
     }
 
     func refresh(_ provider: Provider, parts: RefreshParts = .all, restart: Bool = false) {
+        ask(for: [provider.id])
         environment.refreshProvider(provider.id, parts: parts, restart: restart)
     }
 
     func refreshAll() {
+        let enabled = providers.filter(\.isEnabled).map(\.id)
+        guard !enabled.isEmpty else { return }
+        ask(for: enabled)
         environment.refreshAllProviders()
     }
 }

@@ -8,6 +8,13 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+- Refresh All shows that it's working from the moment you click, and then what it did: "12 channel
+  names changed, 3 channels added, guide updated", or that you were already up to date. The result
+  shows in the sidebar too, so you can start it from any page with ⇧⌘R.
+- ⇧⌘R now tries a provider's other server links first, as the button does.
+- Fixed: for 20 seconds after a server link answered, a stream failing on a different link of the same
+  provider didn't make Lumio look for one that works.
+
 ## 0.7.0 — 2026-12-13
 
 A new sidebar, with big buttons for each section, your favorite channels one click away and search
