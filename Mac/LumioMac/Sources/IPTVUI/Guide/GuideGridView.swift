@@ -29,6 +29,8 @@ final class GuideGridView: NSView {
     var days = 8 { didSet { relayout() } }
     weak var dataSource: GuideGridDataSource?
     var currentChannelID: String?
+    /// The group shown, whose name tells what its channels' programmes are when the guide doesn't.
+    var groupName: String? { didSet { if groupName != oldValue { needsDisplay = true } } }
 
     var onSelect: ((ChannelListItem, Programme?) -> Void)?
     var onActivate: ((ChannelListItem, Programme?) -> Void)?
@@ -53,7 +55,8 @@ final class GuideGridView: NSView {
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
-    override var isOpaque: Bool { true }
+    /// The page behind shows through, so the guide is lit like the rest of the window.
+    override var isOpaque: Bool { false }
 
     /// The scroll view whose (invisible) document view sets the scrollable size. This view sits on
     /// top of it at viewport size and draws whatever the scroll offset says is visible.
@@ -200,8 +203,6 @@ final class GuideGridView: NSView {
         // Rows just outside the viewport are drawn too (so scrolling never shows a gap); keep them
         // from painting over the views around the guide.
         NSBezierPath(rect: bounds).addClip()
-        NSColor.windowBackgroundColor.setFill()
-        bounds.fill()
         let visible = viewport
         // Draw in document coordinates.
         let transform = NSAffineTransform()
@@ -212,15 +213,15 @@ final class GuideGridView: NSView {
         let windowStart = date(forX: visible.minX + metrics.channelWidth)
         let windowEnd = date(forX: visible.maxX)
 
-        // Programme cells.
+        // Programme cells, kept clear of the channel column and the times: those have no background
+        // of their own to cover what scrolls under them.
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: NSRect(x: visible.minX + metrics.channelWidth, y: visible.minY + metrics.headerHeight,
+                                  width: max(0, visible.width - metrics.channelWidth),
+                                  height: max(0, visible.height - metrics.headerHeight))).addClip()
         for row in rows {
             let channel = channels[row]
             let y = metrics.headerHeight + CGFloat(row) * metrics.rowHeight
-            let rowRect = NSRect(x: visible.minX, y: y, width: visible.width, height: metrics.rowHeight)
-            if row == selectedRow {
-                NSColor.selectedContentBackgroundColor.withAlphaComponent(0.08).setFill()
-                rowRect.fill()
-            }
             guard let ref = channel.epg else {
                 drawEmptyRow(y: y, from: windowStart, to: windowEnd, text: "No guide data")
                 continue
@@ -231,15 +232,14 @@ final class GuideGridView: NSView {
                 for programme in dataSource?.programmes(for: ref, day: day) ?? [] where programme.stop > windowStart && programme.start < windowEnd {
                     if let id = programme.id, !seen.insert(id).inserted { continue }
                     any = true
-                    drawProgramme(programme, y: y, now: now, selected: row == selectedRow && programme.id == selectedProgramme?.id)
+                    drawProgramme(programme, on: channel, y: y, now: now, selected: row == selectedRow && programme.id == selectedProgramme?.id)
                 }
             }
             if !any, dataSource?.programmes(for: ref, day: max(0, dayIndex(for: windowStart))) != nil {
                 drawEmptyRow(y: y, from: windowStart, to: windowEnd, text: "No information")
             }
-            NSColor.separatorColor.setFill()
-            NSRect(x: visible.minX, y: y + metrics.rowHeight - 0.5, width: visible.width, height: 0.5).fill()
         }
+        NSGraphicsContext.restoreGraphicsState()
 
         drawNowLine(now: now, visible: visible)
         drawChannelColumn(rows: rows, visible: visible)
@@ -248,45 +248,47 @@ final class GuideGridView: NSView {
         drawCorner(visible: visible)
     }
 
-    private func drawProgramme(_ programme: Programme, y: CGFloat, now: Date, selected: Bool) {
+    /// Kinds already worked out, by guide category, channel and group name (cells are drawn many
+    /// times a second while scrolling).
+    private var genres: [String: GuideGenre?] = [:]
+
+    private func genre(_ text: String?) -> GuideGenre? {
+        guard let text else { return nil }
+        if let known = genres[text] { return known }
+        let genre = GuideGenre(text)
+        genres[text] = .some(genre)
+        return genre
+    }
+
+    private func drawProgramme(_ programme: Programme, on channel: ChannelListItem, y: CGFloat, now: Date, selected: Bool) {
         let x0 = max(x(for: programme.start), viewport.minX + metrics.channelWidth)
         let x1 = x(for: programme.stop)
         guard x1 - x0 > 1 else { return }
-        let rect = NSRect(x: x0 + 1, y: y + 2, width: x1 - x0 - 2, height: metrics.rowHeight - 4)
+        let rect = NSRect(x: x0 + 1, y: y + 2, width: x1 - x0 - 4, height: metrics.rowHeight - 4)
         let isNow = programme.start <= now && programme.stop > now
         let isPast = programme.stop <= now
+        // What's on now is in the color of its kind; everything else is only a tint of the room.
+        let kind = isNow ? genre(programme.category) ?? genre(channel.name) ?? genre(groupName) : nil
         let fill: NSColor
         if selected {
-            fill = .controlAccentColor
-        } else if isNow {
-            fill = NSColor.controlAccentColor.withAlphaComponent(0.22)
+            fill = .labelColor
+        } else if let kind {
+            fill = NSColor(kind.light.block)
         } else {
-            fill = NSColor.labelColor.withAlphaComponent(isPast ? 0.04 : 0.08)
+            fill = NSColor.labelColor.withAlphaComponent(isPast ? 0.04 : (isNow ? 0.2 : 0.08))
         }
         fill.setFill()
-        let shape = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
-        shape.fill()
-        // Shade the part of a current programme that has already aired.
-        if isNow, !selected {
-            let elapsed = min(x(for: now), rect.maxX) - rect.minX
-            if elapsed > 0 {
-                NSGraphicsContext.saveGraphicsState()
-                shape.addClip()
-                NSColor.controlAccentColor.withAlphaComponent(0.16).setFill()
-                NSRect(x: rect.minX, y: rect.minY, width: elapsed, height: rect.height).fill()
-                NSGraphicsContext.restoreGraphicsState()
-            }
-        }
+        NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9).fill()
 
-        let textColor: NSColor = selected ? .white : (isPast ? .secondaryLabelColor : .labelColor)
-        let inner = rect.insetBy(dx: 8, dy: 6)
+        let textColor: NSColor = selected ? .windowBackgroundColor : (kind != nil ? .white : (isPast ? .secondaryLabelColor : .labelColor))
+        let inner = rect.insetBy(dx: 10, dy: 7)
         guard inner.width > 12 else { return }
         let title = NSAttributedString(string: programme.title, attributes: [.font: cellFont, .foregroundColor: textColor])
         title.draw(with: NSRect(x: inner.minX, y: inner.minY, width: inner.width, height: 17),
                    options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         let time = "\(programme.start.formatted(date: .omitted, time: .shortened)) – \(programme.stop.formatted(date: .omitted, time: .shortened))"
         let sub = NSAttributedString(string: time, attributes: [
-            .font: cellSubFont, .foregroundColor: selected ? NSColor.white.withAlphaComponent(0.85) : NSColor.secondaryLabelColor,
+            .font: cellSubFont, .foregroundColor: selected || kind != nil ? textColor.withAlphaComponent(0.8) : NSColor.secondaryLabelColor,
         ])
         sub.draw(with: NSRect(x: inner.minX, y: inner.minY + 19, width: inner.width, height: 15),
                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
@@ -296,7 +298,7 @@ final class GuideGridView: NSView {
         let rect = NSRect(x: viewport.minX + metrics.channelWidth + 1, y: y + 2,
                           width: viewport.width - metrics.channelWidth - 2, height: metrics.rowHeight - 4)
         NSColor.labelColor.withAlphaComponent(0.03).setFill()
-        NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
+        NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9).fill()
         NSAttributedString(string: text, attributes: [.font: cellSubFont, .foregroundColor: NSColor.tertiaryLabelColor])
             .draw(at: NSPoint(x: rect.minX + 10, y: rect.midY - 7))
     }
@@ -304,25 +306,24 @@ final class GuideGridView: NSView {
     private func drawNowLine(now: Date, visible: NSRect) {
         let nx = x(for: now)
         guard nx > visible.minX + metrics.channelWidth, nx < visible.maxX else { return }
-        NSColor.systemRed.setFill()
+        // In the text color: red wouldn't show in a red room.
+        NSColor.labelColor.setFill()
         NSRect(x: nx - 1, y: visible.minY + metrics.headerHeight, width: 2, height: visible.height - metrics.headerHeight).fill()
         NSBezierPath(ovalIn: NSRect(x: nx - 4, y: visible.minY + metrics.headerHeight - 4, width: 8, height: 8)).fill()
     }
 
     private func drawChannelColumn(rows: Range<Int>, visible: NSRect) {
-        let column = NSRect(x: visible.minX, y: visible.minY, width: metrics.channelWidth, height: visible.height)
-        NSColor.controlBackgroundColor.setFill()
-        column.fill()
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSBezierPath(rect: NSRect(x: visible.minX, y: visible.minY + metrics.headerHeight, width: metrics.channelWidth,
+                                  height: max(0, visible.height - metrics.headerHeight))).addClip()
         for row in rows {
             let channel = channels[row]
             let y = metrics.headerHeight + CGFloat(row) * metrics.rowHeight
             let rect = NSRect(x: visible.minX, y: y, width: metrics.channelWidth, height: metrics.rowHeight)
-            if row == selectedRow {
-                NSColor.selectedContentBackgroundColor.withAlphaComponent(0.25).setFill()
-                rect.fill()
-            } else if channel.id == currentChannelID {
-                NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
-                rect.fill()
+            if row == selectedRow || channel.id == currentChannelID {
+                NSColor.labelColor.withAlphaComponent(row == selectedRow ? 0.13 : 0.06).setFill()
+                NSBezierPath(roundedRect: rect.insetBy(dx: 4, dy: 2), xRadius: 9, yRadius: 9).fill()
             }
             var x = rect.minX + 8
             if let number = channel.number {
@@ -357,11 +358,7 @@ final class GuideGridView: NSView {
             NSAttributedString(string: channel.name, attributes: [.font: channelFont, .foregroundColor: NSColor.labelColor])
                 .draw(with: NSRect(x: x, y: rect.midY - 9, width: rect.maxX - x - 8, height: 18),
                       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-            NSColor.separatorColor.setFill()
-            NSRect(x: rect.minX, y: rect.maxY - 0.5, width: rect.width, height: 0.5).fill()
         }
-        NSColor.separatorColor.setFill()
-        NSRect(x: column.maxX - 0.5, y: column.minY, width: 0.5, height: column.height).fill()
     }
 
     /// While reordering: the dragged row is tinted and a line shows where it will land.
@@ -369,26 +366,22 @@ final class GuideGridView: NSView {
         guard let dragRow, let dropIndex else { return }
         let rowRect = NSRect(x: visible.minX, y: metrics.headerHeight + CGFloat(dragRow) * metrics.rowHeight,
                              width: metrics.channelWidth, height: metrics.rowHeight)
-        NSColor.controlAccentColor.withAlphaComponent(0.18).setFill()
+        NSColor.labelColor.withAlphaComponent(0.18).setFill()
         rowRect.fill()
         let y = metrics.headerHeight + CGFloat(dropIndex) * metrics.rowHeight
-        NSColor.controlAccentColor.setFill()
+        NSColor.labelColor.setFill()
         NSRect(x: visible.minX + 6, y: y - 1.5, width: visible.width - 12, height: 3).fill()
         NSBezierPath(ovalIn: NSRect(x: visible.minX + 2, y: y - 4, width: 8, height: 8)).fill()
     }
 
     private func drawHeader(visible: NSRect, from: Date, to: Date) {
         let header = NSRect(x: visible.minX, y: visible.minY, width: visible.width, height: metrics.headerHeight)
-        NSColor.controlBackgroundColor.setFill()
-        header.fill()
         let calendar = Calendar.current
         let step: TimeInterval = 30 * 60
         var tick = Date(timeIntervalSinceReferenceDate: floor(from.timeIntervalSinceReferenceDate / step) * step)
         while tick < to {
             let tx = x(for: tick)
             if tx >= visible.minX + metrics.channelWidth {
-                NSColor.separatorColor.setFill()
-                NSRect(x: tx, y: header.maxY - 6, width: 0.5, height: 6).fill()
                 let isHour = calendar.component(.minute, from: tick) == 0
                 let isMidnight = isHour && calendar.component(.hour, from: tick) == 0
                 let label = isMidnight ? tick.formatted(.dateTime.weekday(.abbreviated).day()) : tick.formatted(date: .omitted, time: .shortened)
@@ -398,14 +391,10 @@ final class GuideGridView: NSView {
             }
             tick.addTimeInterval(step)
         }
-        NSColor.separatorColor.setFill()
-        NSRect(x: header.minX, y: header.maxY - 0.5, width: header.width, height: 0.5).fill()
     }
 
     private func drawCorner(visible: NSRect) {
         let corner = NSRect(x: visible.minX, y: visible.minY, width: metrics.channelWidth, height: metrics.headerHeight)
-        NSColor.controlBackgroundColor.setFill()
-        corner.fill()
         let day = date(forX: visible.minX + metrics.channelWidth)
         NSAttributedString(string: day.formatted(.dateTime.weekday(.wide).day().month()), attributes: [
             .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.labelColor,

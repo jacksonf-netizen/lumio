@@ -1,5 +1,47 @@
 import SwiftUI
 
+/// A page's main button (Watch, Resume): solid, in the text color, so it stands out in every room.
+/// `.quiet` is for the buttons beside it.
+struct RoomButtonStyle: ButtonStyle {
+    var quiet = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Pill(configuration: configuration, quiet: quiet)
+    }
+
+    private struct Pill: View {
+        let configuration: ButtonStyleConfiguration
+        let quiet: Bool
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(.body.weight(quiet ? .medium : .semibold))
+                .lineLimit(1)
+                .padding(.horizontal, quiet ? 14 : 20)
+                .frame(height: 34)
+                .foregroundStyle(quiet ? AnyShapeStyle(.primary) : AnyShapeStyle(Color(nsColor: .windowBackgroundColor)))
+                .background(.primary.opacity(strength), in: Capsule())
+                .contentShape(Capsule())
+                .contentShape(.focusEffect, Capsule())
+                .opacity(isEnabled ? 1 : 0.4)
+                .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.12), value: hovering)
+        }
+
+        private var strength: Double {
+            if quiet { return configuration.isPressed ? 0.26 : (hovering ? 0.2 : 0.13) }
+            return configuration.isPressed ? 0.75 : (hovering ? 0.88 : 1)
+        }
+    }
+}
+
+extension ButtonStyle where Self == RoomButtonStyle {
+    static var room: RoomButtonStyle { RoomButtonStyle() }
+    static var roomQuiet: RoomButtonStyle { RoomButtonStyle(quiet: true) }
+}
+
 /// Soft rounded tile that brightens on hover (category chips).
 struct TileButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

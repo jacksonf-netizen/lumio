@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A red dot and "Live", for programmes on air now. The red is the guide's now line, so red means
-/// live everywhere in Lumio.
+/// A red dot and "Live", for programmes on air now.
 struct LiveMarker: View {
     var isPaused = false
 

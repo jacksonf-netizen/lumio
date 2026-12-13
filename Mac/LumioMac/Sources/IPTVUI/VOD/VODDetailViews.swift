@@ -13,33 +13,32 @@ struct MovieDetailView: View {
     @State private var loadError: String?
 
     var body: some View {
-        DetailScaffold(backdrop: details?.backdropURL ?? item.posterURL, poster: details?.posterURL ?? item.posterURL) {
+        DetailScaffold(room: state.room, title: item.displayName, backdrop: details?.backdropURL ?? item.posterURL, poster: details?.posterURL ?? item.posterURL) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(item.displayName).font(.largeTitle.weight(.semibold))
+                Text(item.displayName).font(.system(size: 36, weight: .bold)).tracking(-0.6)
                 metaLine
                 if let progress, progress.canResume {
-                    ProgressView(value: progress.positionSeconds, total: max(progress.durationSeconds ?? 1, progress.positionSeconds))
+                    RoomProgress(value: progress.positionSeconds / max(progress.durationSeconds ?? 1, progress.positionSeconds))
                         .frame(maxWidth: 360)
                 }
                 HStack(spacing: 10) {
                     Button { play() } label: {
-                        Label(resumeLabel, systemImage: "play.fill").frame(minWidth: 120)
+                        Label(resumeLabel, systemImage: "play.fill")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(.room)
                     .keyboardShortcut(.return, modifiers: [])
                     if canResume {
-                        Button("Start Over") { start(at: nil) }.controlSize(.large)
+                        Button("Start Over") { start(at: nil) }.buttonStyle(.roomQuiet)
                     }
                     Button { toggleFavorite() } label: {
                         Image(systemName: isFavorite ? "star.fill" : "star")
                     }
-                    .controlSize(.large)
+                    .buttonStyle(.roomQuiet)
                     .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
                     Button { toggleWatched() } label: {
                         Image(systemName: progress?.isWatched == true ? "checkmark.circle.fill" : "checkmark.circle")
                     }
-                    .controlSize(.large)
+                    .buttonStyle(.roomQuiet)
                     .help(progress?.isWatched == true ? "Mark as unwatched" : "Mark as watched")
                 }
                 if let plot = details?.plot ?? movie?.plot {
@@ -140,9 +139,9 @@ struct SeriesDetailView: View {
     @State private var resumeTarget: Episode?
 
     var body: some View {
-        DetailScaffold(backdrop: item.posterURL, poster: series?.coverURL ?? item.posterURL) {
+        DetailScaffold(room: state.room, title: item.displayName, backdrop: item.posterURL, poster: series?.coverURL ?? item.posterURL) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(item.displayName).font(.largeTitle.weight(.semibold))
+                Text(item.displayName).font(.system(size: 36, weight: .bold)).tracking(-0.6)
                 HStack(spacing: 10) {
                     if let year = item.year { Text(String(year)) }
                     Text("\(seasons.count) season\(seasons.count == 1 ? "" : "s")")
@@ -157,11 +156,10 @@ struct SeriesDetailView: View {
                         Button { play(next.0, resumeFrom: next.1) } label: {
                             Label(nextLabel(next), systemImage: "play.fill")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
+                        .buttonStyle(.room)
                     }
                     Button { toggleFavorite() } label: { Image(systemName: isFavorite ? "star.fill" : "star") }
-                        .controlSize(.large)
+                        .buttonStyle(.roomQuiet)
                 }
                 if let plot = series?.plot {
                     Text(plot).foregroundStyle(.secondary).frame(maxWidth: 640, alignment: .leading)
@@ -287,7 +285,7 @@ private struct EpisodeRow: View {
                     GeometryReader { geometry in
                         VStack {
                             Spacer()
-                            Rectangle().fill(progress.isWatched ? Color.green : Color.accentColor)
+                            Rectangle().fill(progress.isWatched ? Color.green : Color.white)
                                 .frame(width: geometry.size.width * (progress.isWatched ? 1 : min(1, progress.positionSeconds / duration)), height: 4)
                         }
                     }
@@ -321,12 +319,16 @@ private struct EpisodeRow: View {
 
 /// Backdrop + poster + content layout shared by detail pages.
 struct DetailScaffold<Content: View, Below: View>: View {
+    let room: Room
+    let title: String
     let backdrop: URL?
     let poster: URL?
     @ViewBuilder let content: Content
     @ViewBuilder let below: Below
 
-    init(backdrop: URL?, poster: URL?, @ViewBuilder content: () -> Content, @ViewBuilder below: () -> Below = { EmptyView() }) {
+    init(room: Room, title: String, backdrop: URL?, poster: URL?, @ViewBuilder content: () -> Content, @ViewBuilder below: () -> Below = { EmptyView() }) {
+        self.room = room
+        self.title = title
         self.backdrop = backdrop
         self.poster = poster
         self.content = content()
@@ -336,28 +338,37 @@ struct DetailScaffold<Content: View, Below: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                ZStack(alignment: .bottomLeading) {
-                    RemoteImage(url: backdrop, maxPixelSize: 1200, contentMode: .fill, placeholder: "film")
-                        .frame(height: 360)
+                HStack(alignment: .bottom, spacing: 28) {
+                    ZStack {
+                        PosterPlaceholder(title: title)
+                        RemoteImage(url: poster, maxPixelSize: 600, contentMode: .fill, placeholder: nil)
+                    }
+                    .frame(width: 200, height: 300)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(RoomGlow(room: room))
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(24)
+                .padding(.top, 16)
+                // The picture runs up behind the toolbar, and down into the room.
+                .background(alignment: .bottom) {
+                    RemoteImage(url: backdrop, maxPixelSize: 1200, contentMode: .fill, placeholder: nil)
+                        .frame(height: 480)
                         .frame(maxWidth: .infinity)
                         .clipped()
-                        .blur(radius: 30)
-                        .opacity(0.45)
-                    LinearGradient(colors: [.clear, Color(nsColor: .windowBackgroundColor)], startPoint: .top, endPoint: .bottom)
-                    HStack(alignment: .bottom, spacing: 24) {
-                        RemoteImage(url: poster, maxPixelSize: 600, contentMode: .fill, placeholder: "film")
-                            .frame(width: 200, height: 300)
-                            .background(.quaternary.opacity(0.5))
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .shadow(radius: 12, y: 6)
-                        content
-                    }
-                    .padding(24)
+                        .blur(radius: 24)
+                        .opacity(0.5)
+                        .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
                 below.padding(.horizontal, 24)
             }
             .padding(.bottom, 24)
         }
+        .fadesUnderToolbar()
+        .onAppear { room.follow(name: title, image: poster) }
     }
 }
 

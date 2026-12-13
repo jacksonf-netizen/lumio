@@ -30,8 +30,8 @@ struct SearchView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(focused ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 2))
+                .background(.primary.opacity(0.1), in: Capsule())
+                .overlay(Capsule().strokeBorder(.primary.opacity(focused ? 0.45 : 0), lineWidth: 1.5))
                 .animation(.easeOut(duration: 0.15), value: focused)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)

@@ -21,6 +21,9 @@ struct VODHomeView: View {
     @State private var search = ""
     @State private var searchResults: [VODItem] = []
     @State private var loaded = false
+    /// What the top of the page shows, with its wide picture if the provider has one.
+    @State private var feature: VODFeature?
+    @State private var featureBackdrop: URL?
 
     private var vodKind: VODItem.Kind { kind == .movie ? .movie : .series }
     private var title: String { kind == .movie ? "Movies" : "Series" }
@@ -68,6 +71,14 @@ struct VODHomeView: View {
     private var home: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
+                if let feature {
+                    FeatureHeader(feature: feature, backdrop: featureBackdrop, room: state.room) {
+                        switch feature {
+                        case .resume(let item): resume(item)
+                        case .new(let item): open(item)
+                        }
+                    }
+                }
                 if !recents.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         ShelfHeader(title: "Recently Watched")
@@ -78,7 +89,7 @@ struct VODHomeView: View {
                                         .contextMenu { recentMenu(item) }
                                 }
                             }
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, 24)
                             .padding(.vertical, 6) // room for the hover lift
                         }
                     }
@@ -112,11 +123,37 @@ struct VODHomeView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 24)
                 }
             }
-            .padding(.vertical, 20)
+            .padding(.top, feature == nil ? 20 : 0)
+            .padding(.bottom, 20)
         }
+        .fadesUnderToolbar()
+        .task(id: feature) { await loadFeature() }
+        // Back from a movie's page, which lit the room in its own color.
+        .onAppear { lightRoom() }
+    }
+
+    /// Something to carry on with, or else the newest arrival that has a picture.
+    private func chooseFeature() {
+        feature = recents.first(where: \.canResume).map(VODFeature.resume)
+            ?? (recent.first { $0.posterURL != nil } ?? recent.first).map(VODFeature.new)
+        lightRoom()
+    }
+
+    private func lightRoom() {
+        if let feature { state.room.follow(name: feature.title, image: feature.poster) }
+    }
+
+    /// Only a movie's own details have its wide picture, so this asks the provider for that one movie.
+    private func loadFeature() async {
+        featureBackdrop = nil
+        guard let movie = feature?.movie,
+              let details = try? await state.environment.fetchMovieDetails(providerID: movie.providerID, streamID: movie.streamID),
+              !Task.isCancelled
+        else { return }
+        featureBackdrop = details.backdropURL
     }
 
     private func load() async {
@@ -125,12 +162,14 @@ struct VODHomeView: View {
             recent = home.recentlyAdded
             rows = home.shelves.map { ($0.category, $0.items) }
             recents = home.recentlyWatched
+            chooseFeature()
         }
         loaded = true
     }
 
     private func loadRecents() async {
         recents = (try? await state.vod.recentlyWatched(vodKind)) ?? []
+        chooseFeature()
     }
 
     // MARK: Recently Watched
@@ -208,17 +247,126 @@ struct VODHomeView: View {
 
 // MARK: - Shelves and cards
 
-/// Artwork stand-in: a soft grey tone with an icon. The title is already under the card.
-struct PosterPlaceholder: View {
-    let systemImage: String
+/// What the top of Movies or Series shows.
+enum VODFeature: Hashable {
+    case resume(ContinueItem)
+    case new(VODItem)
+
+    var title: String {
+        switch self {
+        case .resume(let item): item.displayTitle
+        case .new(let item): item.displayName
+        }
+    }
+
+    var poster: URL? {
+        switch self {
+        case .resume(let item): item.imageURL
+        case .new(let item): item.posterURL
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .resume(let item): [item.subtitle, item.timeLeft].compactMap { $0 }.formatted(.list(type: .and, width: .narrow))
+        case .new(let item): item.year.map { "Recently added, from \($0)" } ?? "Recently added"
+        }
+    }
+
+    var action: String {
+        switch self {
+        case .resume: "Resume"
+        case .new(let item): item.kind == .movie ? "Show Movie" : "Show Series"
+        }
+    }
+
+    var movie: (providerID: ProviderID, streamID: Int)? {
+        switch self {
+        case .resume(let item): item.kind == .movie ? Int(item.itemID).map { (item.providerID, $0) } : nil
+        case .new(let item): item.kind == .movie ? (item.providerID, item.itemID) : nil
+        }
+    }
+}
+
+extension ContinueItem {
+    /// "38 min left", for something that can be resumed.
+    var timeLeft: String? {
+        guard canResume else { return nil }
+        guard let duration else { return "Resume at \(VODScrubber.format(position))" }
+        return "\(max(1, Int(max(0, duration - position) / 60))) min left"
+    }
+}
+
+/// The top of Movies and Series: one title, big, with its picture fading into the room.
+private struct FeatureHeader: View {
+    let feature: VODFeature
+    let backdrop: URL?
+    let room: Room
+    let action: () -> Void
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color.primary.opacity(0.10), Color.primary.opacity(0.04)], startPoint: .top, endPoint: .bottom)
-            Image(systemName: systemImage)
-                .font(.system(size: 22, weight: .light))
-                .foregroundStyle(.tertiary)
+        VStack(alignment: .leading, spacing: 6) {
+            Spacer(minLength: 0)
+            Text(feature.title)
+                .font(.system(size: 40, weight: .bold))
+                .tracking(-0.8)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+            Text(feature.detail).font(.system(size: 15)).foregroundStyle(.secondary)
+            Button(feature.action, action: action)
+                .buttonStyle(.room)
+                .padding(.top, 10)
         }
+        .frame(maxWidth: 420, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 10)
+        // Without a picture there's nothing to leave room for.
+        .frame(height: backdrop == nil && feature.poster == nil ? 190 : 300)
+        .background(alignment: .bottomTrailing) { picture }
+    }
+
+    @ViewBuilder
+    private var picture: some View {
+        if let backdrop {
+            RemoteImage(url: backdrop, maxPixelSize: 1600, contentMode: .fill, placeholder: nil)
+                .frame(height: 420)
+                .clipped()
+                .mask {
+                    LinearGradient(stops: [.init(color: .clear, location: 0.2), .init(color: .black, location: 0.65)],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
+                                             startPoint: .top, endPoint: .bottom))
+                }
+                .offset(y: 40)
+                .accessibilityHidden(true)
+        } else if feature.poster != nil {
+            RemoteImage(url: feature.poster, maxPixelSize: 600, contentMode: .fill, placeholder: nil)
+                .frame(width: 176, height: 264)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(RoomGlow(room: room))
+                .padding(.trailing, 60)
+                .padding(.bottom, 14)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Stands in for missing artwork: a block in the title's own steady color, with the title on it.
+struct PosterPlaceholder: View {
+    let title: String
+
+    var body: some View {
+        Color(RoomLight(name: title).block)
+            .overlay(alignment: .topLeading) {
+                Text(title)
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(4)
+                    .minimumScaleFactor(0.6)
+                    .padding(12)
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -228,7 +376,7 @@ struct ShelfHeader: View {
 
     var body: some View {
         HStack {
-            Text(title).font(.title2.weight(.semibold))
+            Text(title).font(.title2.weight(.bold))
             Spacer()
             if let action {
                 Button(action: action) {
@@ -238,10 +386,10 @@ struct ShelfHeader: View {
                     }
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 24)
     }
 }
 
@@ -261,7 +409,7 @@ struct PosterShelf: View {
                         PosterCard(item: item, width: 150) { open(item) }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
             }
         }
     }
@@ -277,7 +425,7 @@ struct PosterCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .bottom) {
-                    PosterPlaceholder(systemImage: item.kind == .movie ? "film" : "play.rectangle.on.rectangle")
+                    PosterPlaceholder(title: item.displayName)
                     RemoteImage(url: item.posterURL, maxPixelSize: 400, contentMode: .fill, placeholder: nil)
                     if let progress = item.progress, progress > 0 {
                         GeometryReader { geometry in
@@ -285,7 +433,7 @@ struct PosterCard: View {
                                 Spacer()
                                 ZStack(alignment: .leading) {
                                     Rectangle().fill(.black.opacity(0.5))
-                                    Rectangle().fill(progress >= 1 ? Color.green : Color.accentColor)
+                                    Rectangle().fill(progress >= 1 ? Color.green : Color.white)
                                         .frame(width: geometry.size.width * min(1, progress))
                                 }
                                 .frame(height: 4)
@@ -296,8 +444,7 @@ struct PosterCard: View {
                 .frame(width: width, height: width * 1.5)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.primary.opacity(0.08)))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.accentColor.opacity(hovering ? 0.9 : 0), lineWidth: 2))
-                .shadow(color: .black.opacity(0.15), radius: 3, y: 2)
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(hovering ? 0.9 : 0), lineWidth: 2))
 
                 Text(item.displayName).font(.callout.weight(.medium)).lineLimit(2).frame(width: width, alignment: .leading)
                 HStack(spacing: 6) {
@@ -326,7 +473,7 @@ struct RecentCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .bottomLeading) {
-                    PosterPlaceholder(systemImage: item.kind == .movie ? "film" : "play.rectangle.on.rectangle")
+                    PosterPlaceholder(title: item.displayTitle)
                     RemoteImage(url: item.imageURL, maxPixelSize: 500, contentMode: .fill, placeholder: nil)
                     LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
                     Image(systemName: item.canResume ? "play.circle.fill" : "info.circle.fill")
@@ -346,7 +493,7 @@ struct RecentCard: View {
                                 Spacer()
                                 ZStack(alignment: .leading) {
                                     Rectangle().fill(.black.opacity(0.5))
-                                    Rectangle().fill(Color.accentColor).frame(width: geometry.size.width * progress)
+                                    Rectangle().fill(Color.white).frame(width: geometry.size.width * progress)
                                 }
                                 .frame(height: 4)
                             }
@@ -355,8 +502,7 @@ struct RecentCard: View {
                 }
                 .frame(width: 260, height: 146)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.accentColor.opacity(hovering ? 0.9 : 0), lineWidth: 2))
-                .shadow(color: .black.opacity(0.15), radius: 3, y: 2)
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(hovering ? 0.9 : 0), lineWidth: 2))
                 Text(item.displayTitle).font(.callout.weight(.medium)).lineLimit(1)
                 if !detail.isEmpty {
                     Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -371,13 +517,7 @@ struct RecentCard: View {
     }
 
     private var detail: String {
-        [item.subtitle, status].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private var status: String? {
-        guard item.canResume else { return nil }
-        guard let duration = item.duration else { return "Resume at \(VODScrubber.format(item.position))" }
-        return "\(max(1, Int(max(0, duration - item.position) / 60))) min left"
+        [item.subtitle, item.timeLeft].compactMap { $0 }.formatted(.list(type: .and, width: .narrow))
     }
 }
 
@@ -395,6 +535,7 @@ struct PosterGrid: View {
             }
             .padding(20)
         }
+        .fadesUnderToolbar()
     }
 }
 

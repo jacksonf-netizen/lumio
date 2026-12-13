@@ -37,6 +37,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Hashable, Sendable 
 /// Main window: sidebar + detail, with the player as a full-window overlay.
 public struct RootView: View {
     @Bindable private var state: AppState
+    @State private var windowSize = CGSize(width: 1280, height: 800)
     /// Seconds from process start to the main window's first appearance (launch performance).
     nonisolated(unsafe) public static var firstAppearance: Double?
     nonisolated public static var secondsSinceLaunch: Double { Date().timeIntervalSince(ProcessInfo.processInfo.launchDate) }
@@ -47,18 +48,25 @@ public struct RootView: View {
 
     public var body: some View {
         ZStack {
+            RoomBackground(room: state.room)
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear.onChange(of: geometry.size, initial: true) { windowSize = geometry.size }
+                    }
+                    .ignoresSafeArea()
+                }
             NavigationSplitView {
                 List(selection: $state.section) {
                     Section {
                         ForEach([SidebarItem.recents, .liveTV, .movies, .series].filter(state.isShown)) { item in
-                            Label(item.title, systemImage: item.systemImage).tag(item)
+                            sidebarRow(item)
                         }
                     }
                     let second = [SidebarItem.favorites, .search].filter(state.isShown)
                     if !second.isEmpty {
                         Section {
                             ForEach(second) { item in
-                                Label(item.title, systemImage: item.systemImage).tag(item)
+                                sidebarRow(item)
                             }
                         }
                     }
@@ -76,10 +84,15 @@ public struct RootView: View {
                         } icon: {
                             Image(systemName: SidebarItem.settings.systemImage)
                         }
+                        .fontWeight(state.section == .settings ? .semibold : .regular)
                         .tag(SidebarItem.settings)
                     }
                 }
-                .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
+                .labelStyle(.titleOnly)
+                .font(.system(size: 15))
+                .scrollContentBackground(.hidden)
+                .background(RoomBackground(room: state.room, windowSize: windowSize))
+                .navigationSplitViewColumnWidth(min: 150, ideal: 170, max: 240)
                 // Background refreshes show at the foot of the sidebar, like Mail's activity. (In
                 // the toolbar it took the space Settings needs for its tabs.)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -88,6 +101,7 @@ public struct RootView: View {
                 }
             } detail: {
                 detail(for: state.section)
+                    .toolbarBackground(.hidden, for: .windowToolbar)
             }
             // The split view can end up wider than the window (its columns don't always shrink with
             // it). Report the window's size here so the player on top is sized to the window, not
@@ -125,6 +139,12 @@ public struct RootView: View {
                 Task { await state.hub.stopPreview() }
             }
         }
+    }
+
+    private func sidebarRow(_ item: SidebarItem) -> some View {
+        Label(item.title, systemImage: item.systemImage)
+            .fontWeight(state.section == item ? .semibold : .regular)
+            .tag(item)
     }
 
     @ViewBuilder
@@ -259,7 +279,7 @@ struct NoProvidersView: View {
         EmptyState("No Providers", systemImage: "antenna.radiowaves.left.and.right",
                    message: "Lumio doesn't include any channels. Add the Xtream Codes login (server address, username and password) from your own IPTV provider to get started.") {
             Button("Add Provider…", action: openSettings)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.room)
         }
     }
 }
