@@ -48,15 +48,17 @@ Mac:
 
 ## Where things stand (2026-12-12)
 
-- 0.5.0 is the latest release. Jackson discontinued the Android TV app on 2026-12-12 to focus on
-  the Mac: `AndroidTV/`, the `IPTVBridge` JSON bridge, its CI and docs were removed (they're in
-  git history up to commit d2336fa). Releases no longer carry an APK, and `publish.sh` writes only
-  `mac=` in the release marker; `UpdateChecker` ignores the `android=` entries of older releases.
-  TVs that have it keep working but get no updates.
-- Unreleased for the Mac (from the last Android work, in the shared core): faster refreshes of big
-  providers (search index rebuilt once per bulk store, relinker names cleaned once), and core
-  support for guide links (`GuideLinkStore`, `programme.source = 1`) and `ShortGuideFiller` with no
-  Mac screen yet.
+- 0.5.1 is the latest release (2026-12-12): faster refreshes of big providers, and the first release
+  without an APK. Jackson discontinued the Android TV app the same day to focus on the Mac:
+  `AndroidTV/`, the `IPTVBridge` JSON bridge, its CI and docs were removed (they're in git history
+  up to commit d2336fa). Releases no longer carry an APK, and `publish.sh` writes only `mac=` in the
+  release marker; `UpdateChecker` ignores the `android=` entries of older releases. TVs that have it
+  keep working but get no updates.
+- The refresh speed-up: the search index is rebuilt once per bulk store, and `CatalogRelinker`
+  cleans each name only when needed, once. Time such changes in a release build and include the
+  whole store (55,000 channels with favorites: 40.7 s in 0.5.0, 0.44 s in 0.5.1).
+- In the core with no Mac screen yet: guide links (`GuideLinkStore`, `programme.source = 1`) and
+  `ShortGuideFiller`.
 - A guide-only failure is a note, not "Problem": `RefreshProblems` splits `lastError`.
 - The test harness has `--no-guide` (`xmltv.php` answers 404), `--scale` (a provider the size of
   Jackson's: 55k channels, 200k movies), and its `get_short_epg` returns programmes.
