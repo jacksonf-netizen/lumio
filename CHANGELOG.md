@@ -8,6 +8,10 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+## 0.7.2 — 2026-12-13
+
+Your screen now stays on while you're watching.
+
 - Fixed: the screen turned off, or the screen saver started, while you were watching. It now stays on
   while the player or multiview plays. Paused, or in Live TV's preview, it turns off as usual.
 
