@@ -1,6 +1,7 @@
 # Developing Lumio
 
-How to build, test, debug and release Lumio. For what the app does, see the [README](../../README.md).
+How to build, test, debug and release Lumio. Start with the project guide, [AGENTS.md](../../AGENTS.md). For
+what the app does, see the [README](../../README.md).
 Design details: [core-api.md](../Shared/core-api.md), [schema.md](../Shared/schema.md) and
 [reconnect-state-machine.md](../Shared/reconnect-state-machine.md).
 
@@ -57,7 +58,7 @@ unregister one after testing if it shows up in Spotlight:
 ## Project layout
 
 ```
-Shared/LumioCore/               Swift package shared by every Lumio app
+Shared/LumioCore/               Swift package with everything that isn't interface
   Sources/IPTVCore/             Models, database, Keychain, Xtream client, sync, EPG, server links,
                                 playback state machine. Foundation + GRDB only.
   Sources/LumioUpdate/          Update signatures and installing (Foundation + CryptoKit)
@@ -76,14 +77,15 @@ Mac/                            Everything only the Mac app uses
   build/                        Build output (not committed)
 Docs/Shared/                    The schema, the core API, the reconnect state machine
 Docs/Mac/                       This guide
+Docs/decisions.md               Why things are the way they are
 Tools/StreamHarness/            Fake Xtream provider with fault injection, for testing the app
 Tools/Release/                  publish.sh (publishes a release) and sign_update.swift (update signatures)
 Tools/check_secrets.py          Secrets check, run before every push
-Mac/Tools/install.sh            Build and install your own copy in /Applications
-Tools/check_secrets.py      Fails if anything git would publish contains a credential
+Tools/check_docs.py             Fails when the documents name things that no longer exist
 Mac/Tools/AppIcon/              Icon artwork and the script that builds the icon set
 .github/workflows/mac.yml       Shared and Mac tests and a Release build (when Shared/ or Mac/ change)
 .github/workflows/secrets.yml   Secrets check on every push
+.github/workflows/docs.yml      Documents check on every push
 ```
 
 Dependencies: **GRDB** (SQLite) and **MPVKit 1.0.0** (libmpv + FFmpeg, the LGPL product only).
@@ -240,6 +242,7 @@ signing key in your Keychain (below).
 2. In `version.properties` (top of the repository), bump
    `MARKETING_VERSION` (`0.1.0` → `0.2.0`, or `0.1.1` for small fixes) and `CURRENT_PROJECT_VERSION` (+1).
 3. In `CHANGELOG.md`, move the notes under `## Unreleased` into a new `## 0.2.0 — <date>` section.
+   Update the version in `AGENTS.md` ("Where things stand") too.
    Start the section with a one- or two-sentence summary paragraph, then the list. The summary
    is all Lumio shows when it offers the update; the list is on the release page.
 4. Commit, then run `Tools/Release/publish.sh`.

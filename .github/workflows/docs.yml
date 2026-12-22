@@ -1,0 +1,17 @@
+# Checks on every push and pull request that the documents still match the project (Tools/check_docs.py).
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  documents:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the documents
+        run: python3 Tools/check_docs.py

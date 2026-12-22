@@ -17,12 +17,19 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 - Errors shown to users conform to `CustomStringConvertible` / `LocalizedError` and never contain
   credentials (see `CredentialRedactor`).
 
+## Starting point
+
+| Type | Purpose |
+|---|---|
+| `AppEnvironment` | Builds and holds every service below, once, at launch. Its extensions in `App/` are what the screens call: add, edit, refresh and remove providers, movie and series details, player setup. `preview()` is an in-memory one for tests. `startBackgroundWork()` starts the link checks and refreshes. |
+
 ## Storage and security
 
 | Type | Purpose |
 |---|---|
 | `AppDatabase` | Opens the SQLite database (`open(at:)`, `inMemory()`), runs migrations, exposes `reader`/`writer`. |
 | `SecretStore` | `save` / `load` / `delete` credentials per provider. `KeychainSecretStore` (macOS Keychain), `InMemorySecretStore` (tests, dev). |
+| `GuideLinkStore` | Guide links the user added, kept in the Keychain because they often carry a login. No Mac screen for them yet. |
 | `CredentialRedactor` | `redact(_:credentials:)` masks Xtream stream paths, `username=`/`password=` parameters, URL user-info and literal credentials. |
 | `Log` | Named `os.Logger`s: app, database, network, sync, epg, connections, playback, security. |
 | `AppClock` | `now()`, `sleep(for:)`. `SystemClock` in production. |
@@ -34,7 +41,10 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 | `Provider`, `ProviderID`, `ProviderCredentials` | Account configuration (no secrets) and its id. |
 | `ProviderService` | `addProvider`, `updateProvider`, `removeProvider` (row + Keychain kept consistent), `credentials(for:)`. |
 | `ProviderRepository` | CRUD, `reorder`, `observeAll()` (async sequence of the provider list). |
+| `ServerLink` | One of a provider's server addresses, with when it was last checked and since when it's down. |
+| `ServerAliases` | Points logos and posters from a provider's dead link at the one in use. |
 | `ServerURL.normalize(_:)` | Turns user input into a clean base URL; rejects embedded credentials. |
+| `ServerFailover` (actor) | Keeps a provider on a server link that works: checks links one at a time, and moves to the highest in the user's order that answers. See "Server links" in [reconnect-state-machine.md](reconnect-state-machine.md). |
 | `SourceProvider` (protocol) | What any source must offer: account, categories, channels, movies, series, details, short EPG, guide download, stream URLs. M3U or Stalker would be new conformances. |
 | `XtreamSourceProvider`, `XtreamClient` | Xtream Codes implementation (`player_api.php`, `xmltv.php`), with defensive decoding. |
 | `HTTPTransport` | The network seam (`data(for:)`, `download(for:)`); `URLSessionTransport` in production. |
@@ -46,8 +56,11 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 |---|---|
 | `CatalogRepository` | Diff-based `replaceCategories/Channels/Movies/Series`, details writes, counts. Only changed rows are written. |
 | `CatalogSyncService` (actor) | `refresh(_:parts:checkLinks:)`, `refreshStale(force:checkLinks:)`, `cancel`, `events()` → `SyncEvent` stream. One refresh per provider at a time. `RefreshSummary` says what the reports changed. |
+| `CatalogRelinker` | When a provider renumbers its channels, movies or series, moves the library to the new IDs, only where the match is certain. |
+| `RefreshProblems` | Splits `lastError` into what matters and what's only a note (a guide failure). |
 | `EPGImporter` | `importGuide(file:providerID:window:progress:)`: streaming gzip/XML import in batches. |
 | `XMLTVParser`, `XMLTVStaging` (internal) | SAX parsing; gzip inflate + repair of bare `&`, HTML entities and control characters. |
+| `ShortGuideFiller` (actor) | Asks the provider what's on, channel by channel, where its guide file has nothing. Not used by the Mac app yet. |
 | `GuideRepository` | Programme reads for a channel set and time window, applying each provider's time offset; `nowNext`. |
 | `EPGKey.normalize` | The single normalisation for EPG ids (trim + lowercase). |
 
@@ -58,6 +71,8 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 | `ChannelMatcher` | Pure function: channels from all providers → logical channels (EPG id, normalised name, quality, overrides). |
 | `LogicalChannelStore` | Rebuilds the derived tables; `sources(of:)`, `setOverride` (link/unlink). |
 | `LiveCatalog` | Groups (merged by name across providers, or per provider) and channel rows with customisations applied. |
+| `RegionPrefix` | Reads the region from a group's name ("UK \| News"), the way each provider writes them. |
+| `ChannelNameFilter` | The filter box above a channel list, fast enough for 55,000 channels. |
 | `LibraryRepository` | Favorites (ordered), recents (`recordPlayed`, `removeRecent`, `clearRecents`), hide/rename/reorder, custom groups, EPG matching, per-channel engine/format, watch progress. |
 | `SettingsRepository`, `SettingKey`, `SettingScope` | Typed JSON settings at global / provider / channel scope, with `resolved(...)` fallback. |
 | `SyncProvider` (protocol) | Hook for future cloud sync; `LocalOnlySyncProvider` does nothing. |
@@ -72,6 +87,7 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 | `EngineRequest`, `EngineEvent`, `EngineFailure`, `PlaybackMetrics`, `MediaTrack`, `BufferPreset` | Engine inputs and outputs. |
 | `PlaybackItem`, `PlaybackSource`, `PlaybackPlan`, `FallbackLadder` | What to play, from which providers, and the ordered fallbacks. |
 | `PlaybackController` (main actor, `@Observable`) | The reconnect state machine: `play(_:debounce:)`, `stop()`, `retry()`, `pause/resume/seek`, tracks; publishes `phase`, `plan`, `metrics`, `reconnectCount`, `notice`, `redactedURL`. |
+| `MultiviewSession` (main actor) | Multiview's tiles: spreading them over providers, sound, layouts, capacity. |
 | `PlaybackDependencies` | Everything the controller needs, injectable: connections, `StreamURLResolver`, `PlaybackHistoryStore`, `SystemEventSource`, clock, engine factory, jitter. |
 | `PlaybackSettings` | Timeouts, attempts per rung, backoff, debounce. |
 | `PlaybackItemBuilder` | Builds items from the database (live with all sources, movie, episode). |
@@ -84,8 +100,16 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 | Type | Purpose |
 |---|---|
 | `VODCatalog` | Categories, items (search, recent, keys), `recentlyWatched` (one entry per series), Continue Watching, seasons, episodes, progress, `nextEpisode`. |
+| `VODProgressTracker` (main actor) | Saves the position of a movie or episode as it plays. |
 | `SearchRepository` | FTS5 prefix search over channels (including custom names), upcoming programmes, movies and series. `SearchResults.grouped(by:)` splits results by provider in priority order. |
 | `BackupService` | `export()` / `importBackup(_:)`: versioned JSON, no credentials, providers matched by server URL. |
+
+## Look
+
+| Type | Purpose |
+|---|---|
+| `RoomLight` | Picks the window's color from a picture and makes every shade of it, keeping text readable. |
+| `GuideGenre` | What kind of programme something is, for the guide's colors. |
 
 ## Updates
 

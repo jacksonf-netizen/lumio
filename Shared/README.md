@@ -1,7 +1,7 @@
 # Shared code
 
-Code every Lumio app uses. Nothing here draws a screen or plays video; each app brings its own
-(the Mac app's are in [`Mac/LumioMac`](../Mac/LumioMac)).
+Everything in Lumio that isn't interface. Nothing here draws a screen or plays video; those are in
+[`Mac/LumioMac`](../Mac/LumioMac).
 
 - [`LumioCore/`](LumioCore): a Swift package with two libraries.
   - `IPTVCore`: providers and their server links, the Xtream client, catalog sync, guide (XMLTV)

@@ -111,7 +111,8 @@ open Mac/Lumio.xcodeproj
 ```
 
 Then choose the IPTVMac scheme and press ⌘R. [Docs/Mac/development.md](Docs/Mac/development.md)
-covers testing, the stream test harness, debugging and releases.
+covers testing, the stream test harness, debugging and releases, and [AGENTS.md](AGENTS.md) is the guide to
+the project for anyone (or any AI model) changing it.
 [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
 | Folder | What it is |
