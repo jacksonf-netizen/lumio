@@ -14,6 +14,14 @@ enum HardwareDecoding {
         set { lock.withLock { avoidValue = newValue } }
     }
 
+    /// How many pictures in a row VideoToolbox may fail on before mpv switches to software decoding,
+    /// for as long as the channel plays. A live channel is joined partway through, where nothing can
+    /// be decoded until the next complete picture (a keyframe, usually 1 to 5 seconds away). mpv's own
+    /// limit of 3 gave up before that, so most channels were decoded in software, which uses far more
+    /// battery. (Newer mpv versions wait for the keyframe themselves.) 300 is 5 seconds at 60 fps and
+    /// 12 at 25 fps, inside the 15 seconds a channel gets to start.
+    static let failuresAllowed = 300
+
     /// Formats VideoToolbox always handles here, so software decoding for them means it failed.
     static let alwaysHardware: Set<String> = ["h264", "hevc"]
 

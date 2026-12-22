@@ -48,6 +48,8 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
     }
 
     private let headless: Bool
+    /// Without a video output there's nowhere to show VideoToolbox's pictures directly, so they're copied.
+    private var hardwareDecoder: String { headless ? "videotoolbox-copy" : "videotoolbox" }
 
     /// - Parameter headless: decode without video or audio output (integration tests).
     public init(headless: Bool = false) {
@@ -102,7 +104,8 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
             option("gpu-api", "vulkan")
             option("gpu-context", "moltenvk")
         }
-        option("hwdec", "videotoolbox")
+        option("hwdec", hardwareDecoder)
+        option("hwdec-software-fallback", String(HardwareDecoding.failuresAllowed))
         // Embedded use: no config files, scripts, key bindings or terminal output.
         option("config", "no")
         option("load-scripts", "no")
@@ -145,7 +148,7 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
         lastMetricsAt = nil
         loadStartedAt = Date()
         requestedHardwareDecoding = !HardwareDecoding.avoid
-        setString("hwdec", requestedHardwareDecoding ? "videotoolbox" : "no")
+        setString("hwdec", requestedHardwareDecoding ? hardwareDecoder : "no")
 
         let buffer = request.buffer
         setString("user-agent", request.userAgent)

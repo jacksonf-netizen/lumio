@@ -61,6 +61,27 @@ struct HarnessIntegrationTests {
         await player.shutdown()
     }
 
+    /// Joining a running channel starts between keyframes, where the first pictures can't be decoded.
+    /// That mustn't push the whole channel onto software decoding.
+    @Test(arguments: [1, 2, 3])
+    func joiningARunningChannelKeepsHardwareDecoding(channel: Int) async throws {
+        // Two viewers fill the harness's usual limit, and the last case's may still be closing.
+        try await Harness.control("maxconn?n=6")
+        let first = controller(), second = controller()
+        first.play(item(channel, formats: [.ts]))
+        #expect(await waitFor(10) { first.phase == .playing })
+        try await Task.sleep(for: .seconds(5)) // until the stream's start is out of the server's backlog
+        second.play(item(channel, formats: [.ts]))
+        #expect(await waitFor(10) { second.phase == .playing })
+        #expect(await waitFor(3) { second.metrics?.hardwareDecoder != nil })
+        #expect(second.metrics?.hardwareDecoder?.hasPrefix("videotoolbox") == true)
+        for player in [first, second] {
+            await player.stop()
+            await player.shutdown()
+        }
+        try await Harness.control("maxconn?n=2")
+    }
+
     @Test func stallTriggersReconnectAndRecovers() async throws {
         try await Harness.control("normal")
         var settings = PlaybackSettings()
