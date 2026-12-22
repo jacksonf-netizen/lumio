@@ -219,7 +219,10 @@ Measured on this Mac against the harness (so network quality isn't included):
 | Large guide import | 700,000 programmes (~150 MB XML) in 44 s, peak memory growth 13 MB |
 
 Four simultaneous mpv players (H.264 + HEVC 1080p) all decode on VideoToolbox with 0 dropped
-frames. Search across everything returns in about 60 ms.
+frames. Joining a running channel starts between keyframes; `HardwareDecoding.failuresAllowed` keeps
+mpv on VideoToolbox until the next one (`joiningARunningChannelKeepsHardwareDecoding`). On an M1 Pro,
+software decoding of 1080p60 H.264 costs about 0.5 W more CPU, and mpv's default enlarging about 1 W
+more GPU than bilinear. mpv decodes interlaced H.264 in software. Search across everything returns in about 60 ms.
 
 ## App icon
 

@@ -8,6 +8,10 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+- Watching uses less battery: most live channels were decoded by the processor instead of the Mac's
+  video chip, because the first pictures after joining a channel can't be decoded and Lumio gave up on
+  the chip too early. Interlaced channels (1080i) still use the processor.
+
 ## 0.7.2 — 2026-12-13
 
 Your screen now stays on while you're watching.
