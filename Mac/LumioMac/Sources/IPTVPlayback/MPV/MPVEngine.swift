@@ -125,7 +125,11 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
         option("audio-client-name", "Lumio")
         // Network and cache defaults; per-load values are applied in `load`.
         option("cache", "yes")
+        // What's been shown is kept for skipping back in a film (`load` turns it off for live).
+        // Without the second line mpv also fills the unused part of the forward buffer with it, so
+        // memory grew for hours.
         option("demuxer-max-back-bytes", "16MiB")
+        option("demuxer-donate-buffer", "no")
         option("network-timeout", "12")
         option("hr-seek", "yes")
         option("subs-fallback", "yes")
@@ -153,6 +157,7 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
         setString("demuxer-readahead-secs", String(Int(buffer.readAheadSeconds)))
         setString("demuxer-max-bytes", String(buffer.maxBytes))
         setString("cache-secs", String(Int(buffer.readAheadSeconds)))
+        setString("demuxer-max-back-bytes", request.isLive ? "0" : "16MiB")
         if request.isLive {
             // Probe less so channel changes are fast; IPTV TS streams start with PAT/PMT anyway.
             setString("demuxer-lavf-probesize", buffer == .large ? "2000000" : "500000")

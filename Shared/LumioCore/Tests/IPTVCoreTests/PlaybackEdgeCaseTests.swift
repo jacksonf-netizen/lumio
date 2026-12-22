@@ -80,6 +80,24 @@ struct PlaybackEdgeCaseTests {
         await controller.stop()
     }
 
+    /// Three quick presses of → go 90 seconds on, not 30: the position follows at once.
+    @Test func skipsInARowAddUp() async throws {
+        let world = PlaybackWorld()
+        let controller = world.makeController()
+        controller.play(TestItems.movie())
+        #expect(await world.run(until: { controller.phase == .playing }))
+        await world.run(seconds: 10)
+        let before = controller.position
+        #expect(before > 5)
+        for _ in 0..<3 { controller.seek(by: 30) }
+        #expect(controller.position == before + 90)
+        for _ in 0..<30 { controller.seek(by: -10) }
+        #expect(controller.position == 0)
+        controller.seek(by: 30)
+        await controller.stop()
+        #expect(controller.position == 0)
+    }
+
     /// A film that failed to open and then played on Try Again is remembered like any other.
     @Test func progressIsSavedAfterTryAgain() async throws {
         let database = try AppDatabase.inMemory()

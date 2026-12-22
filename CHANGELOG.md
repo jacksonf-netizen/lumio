@@ -28,7 +28,10 @@ offers the update. The list below it appears on the release page.
 - Channels you only pass while changing channel no longer fill Recently Watched.
 - Fixed: a row could show another channel's logo while scrolling, pictures could stay blurry after being
   shown small elsewhere, and a slow group could replace the one picked after it.
-- Pictures in memory are limited to 200 MB.
+- Fixed: Refresh All could skip the channels and still say "up to date", if Lumio was fetching only the
+  guide at that moment.
+- Pictures in memory are limited to 200 MB, and live channels no longer keep video you've already seen:
+  four multiview tiles use less than half the memory they did.
 
 ## 0.7.2 — 2026-12-13
 

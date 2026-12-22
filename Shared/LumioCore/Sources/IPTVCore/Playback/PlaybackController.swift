@@ -222,6 +222,7 @@ public final class PlaybackController {
         plan = nil
         redactedURL = nil
         metrics = nil
+        reached = nil
         transition(to: .idle, reason: "stop")
     }
 

@@ -602,6 +602,7 @@ public enum SmokeTest {
             _ = await waitFor(10) { state.hub.main.phase == .playing }
             try? await Task.sleep(for: .seconds(2))
             log("\(t()) resumed at \(Int(state.hub.main.metrics?.position ?? -1))s")
+            await dragTimeBar(state: state, t: t)
             state.closePlayer()
             try? await Task.sleep(for: .seconds(1))
         }
@@ -1207,6 +1208,37 @@ public enum SmokeTest {
     }
 
     /// A click at "x,y" from the window's top left, sent straight to the window.
+    /// Drags the movie's time bar from where it is to 40% of the way, with real mouse events.
+    /// (Lumio only offers to resume from 30 s on, which the checks after this one look for.)
+    private static func dragTimeBar(state: AppState, t: () -> String) async {
+        state.hub.main.pause()
+        try? await Task.sleep(for: .seconds(1))
+        snapshot("5c-movie-controls")
+        let duration = state.hub.main.metrics?.duration ?? 0
+        guard duration > 0, let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width >= 800 }),
+              let content = window.contentView else { return log("FAIL no movie to drag") }
+        let before = state.hub.main.position
+        // SwiftUI draws the slider without a view of its own, so this goes by where `ControlsBar` puts
+        // it: centred, 77 points up, the knob's middle moving over 637 points.
+        func place(_ fraction: Double) -> NSPoint {
+            NSPoint(x: content.bounds.midX - 320 + 637 * fraction, y: 77)
+        }
+        let start = before / duration
+        let steps: [(NSEvent.EventType, Double)] = [(.leftMouseDown, start), (.leftMouseDragged, 0.8), (.leftMouseDragged, 0.5),
+                                                    (.leftMouseDragged, 0.4), (.leftMouseUp, 0.4)]
+        for (type, fraction) in steps {
+            guard let event = NSEvent.mouseEvent(with: type, location: place(fraction), modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+            NSApp.postEvent(event, atStart: false)
+        }
+        try? await Task.sleep(for: .seconds(2))
+        let after = state.hub.main.position
+        let right = abs(after - duration * 0.4) < duration * 0.05
+        log("\(t()) \(right ? "" : "FAIL ")time bar dragged from \(Int(before))s to \(Int(after))s of \(Int(duration))s")
+        state.hub.main.resume()
+    }
+
     private static func click(_ point: Substring, in window: NSWindow) {
         let numbers = point.split(separator: ",").compactMap { Double($0) }
         guard numbers.count == 2 else { return log("can't click at \(point)") }

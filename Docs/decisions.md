@@ -27,6 +27,9 @@ it when you make or reverse one: what was chosen, why, and what would change the
 
 - **mpv first, AVPlayer second.** IPTV is mostly raw MPEG-TS with AC-3 sound, which AVPlayer can't play.
   AVPlayer is the fallback for HLS, and the only one with Picture in Picture.
+- **Live channels keep nothing that's been shown, and mpv may not lend unused buffer to it (2026-12-21).**
+  Live can't be skipped back, yet mpv kept up to 64 MB a stream. Four tiles went from 680 to 299 MB after four
+  minutes. Films keep 16 MB, for skipping back.
 - **The core is separate from the app.** It began as code shared with the TV app. It stays separate because it
   can be tested in seconds without opening a window.
 - **Two empty lists in a row are needed before a refresh empties the library.** Servers sometimes answer with
