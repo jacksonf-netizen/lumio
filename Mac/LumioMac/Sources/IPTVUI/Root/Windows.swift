@@ -77,16 +77,17 @@ public struct PlaybackCommands: Commands {
         CommandMenu("Playback") {
             Button("Channel Up") { state.zap(by: -1) }
                 .keyboardShortcut(.upArrow, modifiers: .command)
+                .disabled(state.isMultiviewPresented)
             Button("Channel Down") { state.zap(by: 1) }
                 .keyboardShortcut(.downArrow, modifiers: .command)
+                .disabled(state.isMultiviewPresented)
             Button("Last Channel") { state.lastChannel() }
                 .keyboardShortcut(.delete, modifiers: .command)
+                .disabled(state.isMultiviewPresented)
             Divider()
-            Button("Play / Pause") {
-                if state.hub.main.phase == .paused { state.hub.main.resume() } else { state.hub.main.pause() }
-            }
+            Button("Play / Pause") { state.togglePause() }
             .keyboardShortcut("p", modifiers: .command)
-            Button("Mute") { state.hub.main.isMuted.toggle() }
+            Button("Mute") { state.heardPlayer.isMuted.toggle() }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
             Divider()
             Button(state.showDiagnostics ? "Hide Diagnostics" : "Show Diagnostics") { state.showDiagnostics.toggle() }

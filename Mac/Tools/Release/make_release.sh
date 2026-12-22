@@ -38,6 +38,10 @@ BUILT="Mac/build/DerivedData.noindex/Build/Products/Release/$NAME.app"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 ditto "$BUILT" "$APP"
+# The app itself has no function names in it. These turn a crash report's addresses into names.
+mkdir -p Mac/build/symbols
+rm -rf "Mac/build/symbols/Lumio-$VERSION.dSYM"
+ditto "$BUILT.dSYM" "Mac/build/symbols/Lumio-$VERSION.dSYM"
 
 # A build signed differently from the last release would make everyone's copy ask for their
 # password before it can read its saved logins, so an ad-hoc build only goes out on purpose.

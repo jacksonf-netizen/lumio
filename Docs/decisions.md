@@ -44,6 +44,8 @@ it when you make or reverse one: what was chosen, why, and what would change the
 
 ## Releases
 
+- **Release builds carry no function names (2026-12-21).** That's 14 MB of the app. `make_release.sh` keeps
+  them in `Mac/build/symbols/`; a crash report from that version needs them (`atos -o …dSYM`).
 - **Signed with a free Apple ID's certificate, always the same team.** macOS ties the saved logins to the team.
   The cost is a warning the first time someone opens Lumio; removing it needs a paid account.
 - **Updates also need Lumio's own signature** (`UpdateSignature`), so a stolen GitHub account alone can't

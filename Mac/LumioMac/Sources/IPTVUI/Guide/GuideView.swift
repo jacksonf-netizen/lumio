@@ -46,6 +46,7 @@ final class GuideModel: GuideGridDataSource {
     @ObservationIgnored private var pending: [(EPGRef, Int)] = []
     @ObservationIgnored private var flushTask: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
+    @ObservationIgnored private var channelTask: Task<Void, Never>?
 
     init(state: AppState, scope: GuideScope = .all) {
         self.state = state
@@ -71,8 +72,11 @@ final class GuideModel: GuideGridDataSource {
         let catalog = state.liveCatalog
         // Recents and Favorites always list every provider's channels.
         let filter = scope.fixedGroup == nil ? state.live.filter : .all
-        Task {
+        // A big group can take longer than the small one picked after it.
+        channelTask?.cancel()
+        channelTask = Task {
             let list = (try? await catalog.channels(in: group, filter: filter)) ?? []
+            guard !Task.isCancelled else { return }
             show(list)
         }
     }

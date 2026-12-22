@@ -28,12 +28,6 @@ struct LumioApp: App {
             let environment = try AppEnvironment.live()
             state = AppState(environment: environment)
             startupError = nil
-            #if DEBUG
-            if UserDefaults.standard.integer(forKey: "spikeRender") > 0 {
-                DispatchQueue.main.async { _ = RenderSpike.runIfRequested() }
-                return
-            }
-            #endif
             environment.startBackgroundWork()
             // Only with a release feed, and unless the user turned automatic checks off.
             if let state { DispatchQueue.main.async { state.updates.checkAtLaunch() } }

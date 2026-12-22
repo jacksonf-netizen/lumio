@@ -103,6 +103,15 @@ public final class AppState {
     /// Refreshes every provider, as the button in Settings does.
     public func refreshAllProviders() { providers.refreshAll() }
 
+    /// What Play/Pause and Mute act on: the player, or the multiview tile you're hearing.
+    var heardPlayer: PlaybackController {
+        isMultiviewPresented ? multiview.tiles[multiview.audioTile].controller : hub.main
+    }
+
+    func togglePause() {
+        if heardPlayer.phase == .paused { heardPlayer.resume() } else { heardPlayer.pause() }
+    }
+
     // MARK: Watching live TV
 
     /// Plays a channel in the main player and shows the player.
@@ -116,12 +125,21 @@ public final class AppState {
         hub.playMain(item, debounce: debounce)
         if !playerWindowOpen { isPlayerPresented = true }
         let library = self.library
-        Task { try? await library.recordPlayed(providerID: channel.providerID, kind: .channel, itemID: String(channel.streamID)) }
+        Task {
+            // Channels only passed on the way to another one weren't watched.
+            if debounce {
+                try? await Task.sleep(for: .seconds(2))
+                guard currentChannel?.id == channel.id else { return }
+            }
+            try? await library.recordPlayed(providerID: channel.providerID, kind: .channel, itemID: String(channel.streamID))
+        }
     }
 
     /// Next / previous channel in the zap list (wraps around). Debounced so holding a key doesn't
     /// open every channel on the way.
     public func zap(by offset: Int) {
+        // In multiview the player is closed; it would start unseen, behind the tiles.
+        guard !isMultiviewPresented else { return }
         // A one-channel list doesn't reopen the stream.
         guard let next = zap.channel(by: offset), next.id != currentChannel?.id else { return }
         watch(next, debounce: true)
@@ -133,7 +151,7 @@ public final class AppState {
     }
 
     public func lastChannel() {
-        guard let previous = previousChannel else { return }
+        guard !isMultiviewPresented, let previous = previousChannel else { return }
         watch(previous)
     }
 
@@ -155,7 +173,6 @@ public final class AppState {
     /// Bumped whenever watch progress is saved, so VOD screens refresh.
     public private(set) var vodProgressVersion = 0
 
-    /// Opens multiview, starting with `channel` in the first tile.
     /// Opens multiview from the player, with the channel that was playing in the first tile.
     public func startMultiview(with channel: ChannelListItem?) {
         showGuideOverlay = false
@@ -194,8 +211,11 @@ public final class AppState {
     /// before the player opens its own, so the provider never sees more streams than its limit.
     public func watchFromMultiview(_ channel: ChannelListItem) {
         let multiview = self.multiview
+        // Already leaving (a second click, or Esc twice).
+        guard multiview.isActive else { return }
         Task {
             await multiview.stopAll()
+            guard isMultiviewPresented else { return }
             isMultiviewPresented = false
             watch(channel)
         }

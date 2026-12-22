@@ -19,6 +19,9 @@ public struct PlaybackSettings: Sendable, Equatable {
     public var openTimeout: Double = 15
     /// Tries per rung of the fallback ladder (first try + reconnects).
     public var attemptsPerRung: Int = 3
+    /// How often "all connections are in use" is asked again (after 0.5 s, 1 s, 1.5 s…): the server
+    /// can still be counting the stream that was just closed.
+    public var limitRetries: Int = 4
     public var backoffBase: Double = 1
     public var backoffCap: Double = 15
     /// Playing this long counts as "it was working": a later stall reconnects on the same rung

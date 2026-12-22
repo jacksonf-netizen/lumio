@@ -43,7 +43,7 @@ login) stays on one that works: see "Server links" below.
 | `connecting` | Getting a slot / opening the first attempt | Spinner + title |
 | `playing` | Frames are being presented | Video |
 | `buffering` | Was playing, engine is refilling | Small "Buffering…" pill |
-| `paused` | User paused | — |
+| `paused` | User paused. If the stream breaks or the Mac sleeps meanwhile, it stays paused with the stream closed and the slot released | — |
 | `reconnecting(n)` | Recovering automatically | Small "Reconnecting…" pill over the last frame (never an error screen) |
 | `waitingForNetwork` | Offline; no attempts are spent | "Waiting for network…" pill |
 | `suspended` | Mac asleep; slot released | "Paused for sleep" |
@@ -77,6 +77,8 @@ for each rung in ladder:
             tick, not yet playing, t > openTimeout (15 s) ──► FAIL(timeout)
             tick, playing, no position/buffer/byte progress for stallTimeout (8 s) ──► FAIL(stalled)
             system willSleep        ──► SUSPEND
+        paused when it failed, lost the network or was suspended ──► close stream, release lease, stay
+            paused until resume(), then re-acquire and restart this rung
         FAIL(e):
             stop engine (close before reopen)
             if it had been playing ≥ stableAfter (20 s): attempt = 0   (a working stream gets a fresh budget)
@@ -85,6 +87,9 @@ for each rung in ladder:
                 (skipped if the address in use answered in the last 20 s); if it moved the provider
                 to another link: notice "Switched to a backup server link", attempt = 0, retry this
                 rung at once (the resolver reads the new address)
+            if e is "all connections in use" (456/458/509), no later rung is on another provider and fewer
+                than limitRetries (4) were spent: wait 0.5 s, 1 s, 1.5 s…, retry same rung (the server
+                can still be counting the stream that was just closed)
             if e skips the rung (404, 401/403, 456/458/509, unsupported, decoder): record failure, then
                 if e is a provider refusal (401/403/404/456/458/509) and a later rung is on another provider:
                     jump straight to that provider's first rung (its other formats would fail the same way)

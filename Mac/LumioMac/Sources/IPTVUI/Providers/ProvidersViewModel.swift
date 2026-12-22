@@ -117,6 +117,8 @@ final class ProvidersViewModel {
         case .step(let id, let step):
             syncing[id] = step.label
         case .guideProgress(let id, let count):
+            // One can still be on its way when the refresh has finished.
+            guard syncing[id] != nil else { return }
             syncing[id] = "Guide: \(count.formatted()) programmes"
         case .finished(let id, let report):
             syncing[id] = nil

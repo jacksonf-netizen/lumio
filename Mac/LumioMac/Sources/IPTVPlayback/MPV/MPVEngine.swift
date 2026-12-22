@@ -17,11 +17,10 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
     private let layer: MPVMetalLayer
 
     private var nextLoadID = 0
-    /// Load ids issued by `load` that haven't seen their START_FILE yet (FIFO).
-    private var pendingLoads: [Int] = []
+    /// Which load each of mpv's playlist entries belongs to, from `loadfile` until its END_FILE.
     private var loadForEntry: [Int64: Int] = [:]
+    /// The entry mpv is playing or opening (it has reported START_FILE, but not END_FILE).
     private var currentEntry: Int64?
-    private var currentLoadID: Int?
     private var sentFirstFrame = false
     private var isPaused = false
     /// The request for the current load, for probing the HTTP status after a failure.
@@ -138,8 +137,6 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
     public func load(_ request: EngineRequest) -> Int {
         nextLoadID += 1
         let id = nextLoadID
-        pendingLoads.append(id)
-        currentLoadID = id
         sentFirstFrame = false
         currentRequest = request
         redaction += request.secrets.filter { !redaction.contains($0) }
@@ -172,7 +169,9 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
         if let start = request.startPosition, start > 1 {
             args += ["-1", "start=\(Int(start))"]
         }
-        command("loadfile", args)
+        // mpv stays paused from one file to the next; a pause belonged to what was playing then.
+        setFlag("pause", false)
+        if let entry = command("loadfile", args) { loadForEntry[entry] = id }
         return id
     }
 
@@ -185,13 +184,19 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
     }
 
     public func stop() async {
-        pendingLoads.removeAll()
-        currentLoadID = nil
-        guard currentEntry != nil, !isShutDown else { return }
+        // A load counts from the start, also before mpv has reported opening it: otherwise that stream
+        // would go on playing, unseen.
+        guard !isShutDown, currentEntry != nil || !loadForEntry.isEmpty else { return }
         let id = UUID()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             stopWaiters[id] = continuation
             command("stop", [])
+            // Stopped before mpv began opening it: nothing is open, and no END_FILE will come.
+            if currentEntry == nil, getFlag("idle-active") == true {
+                loadForEntry.removeAll()
+                stopWaiters.removeValue(forKey: id)?.resume()
+                return
+            }
             // Don't hang forever if mpv never reports END_FILE.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                 MainActor.assumeIsolated {
@@ -299,8 +304,6 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
     private func handle(_ event: MPVRawEvent) {
         switch event {
         case .startFile(let entry):
-            let loadID = pendingLoads.isEmpty ? nil : pendingLoads.removeFirst()
-            if let loadID { loadForEntry[entry] = loadID }
             currentEntry = entry
             sentFirstFrame = false
 
@@ -339,7 +342,8 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
             if currentEntry == nil { resumeStopWaiters() }
 
         case .idle:
-            resumeStopWaiters()
+            // (Not when it's a leftover from before the current load.)
+            if getFlag("idle-active") == true { resumeStopWaiters() }
 
         case .flag(let name, let value):
             guard let entry = currentEntry, let loadID = loadForEntry[entry] else {
@@ -435,19 +439,28 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
 
     // MARK: Property helpers
 
-    private func command(_ name: String, _ args: [String]) {
-        guard !isShutDown else { return }
+    /// Runs an mpv command. For `loadfile`, returns the playlist entry it made.
+    @discardableResult
+    private func command(_ name: String, _ args: [String]) -> Int64? {
+        guard !isShutDown else { return nil }
         let all = [name] + args
         var cStrings: [UnsafeMutablePointer<CChar>?] = all.map { strdup($0) } + [nil]
         defer { cStrings.forEach { free($0) } }
+        var result = mpv_node()
+        defer { mpv_free_node_contents(&result) }
         cStrings.withUnsafeMutableBufferPointer { buffer in
             buffer.baseAddress!.withMemoryRebound(to: UnsafePointer<CChar>?.self, capacity: buffer.count) { pointer in
-                let status = mpv_command(handle.raw, pointer)
+                let status = mpv_command_ret(handle.raw, pointer, &result)
                 if status < 0 {
                     Log.playback.error("mpv \(name, privacy: .public) failed: \(String(cString: mpv_error_string(status)), privacy: .public)")
                 }
             }
         }
+        guard result.format == MPV_FORMAT_NODE_MAP, let map = result.u.list?.pointee else { return nil }
+        for index in 0..<Int(map.num) where String(cString: map.keys[index]!) == "playlist_entry_id" {
+            return map.values[index].u.int64
+        }
+        return nil
     }
 
     private func setString(_ name: String, _ value: String) {

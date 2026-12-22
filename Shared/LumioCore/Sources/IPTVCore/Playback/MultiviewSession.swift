@@ -169,6 +169,8 @@ public final class MultiviewSession {
         var toStart: [(Int, PlaybackItem)] = []
         var unserved: [String] = []
         for (position, index) in order.enumerated() {
+            // Closed, or given another channel, while this was waiting: the next reassignment's job.
+            guard isUnchanged(index, since: active) else { continue }
             let provider = assignment[position].source?.providerID
             let changed = provider != tiles[index].assignedProvider || tiles[index].controller.item?.id != items[index]?.id
                 || !(tiles[index].controller.phase.isActive)
@@ -187,7 +189,7 @@ public final class MultiviewSession {
         }
         // Multiview may have been left while this was working out the assignment.
         guard isActive else { return }
-        for (index, item) in toStart {
+        for (index, item) in toStart where isUnchanged(index, since: active) {
             tiles[index].controller.play(item)
         }
 
@@ -198,6 +200,10 @@ public final class MultiviewSession {
             warning = "No provider has a free connection for \(names). Close a tile, stop other playback, or add another provider."
         }
         Log.playback.info("Multiview assignment: \(assignment.map { $0.source?.providerID.rawValue ?? "none" }.joined(separator: ", "), privacy: .public)")
+    }
+
+    private func isUnchanged(_ index: Int, since earlier: [Tile]) -> Bool {
+        tiles[index].channel?.id == earlier.first { $0.index == index }?.channel?.id
     }
 
     /// Providers that carry the tile's channel, for the per-tile override menu.

@@ -2,7 +2,7 @@ import AppKit
 import IPTVCore
 import SwiftUI
 
-/// Logo and poster loading with a memory cache and a 300 MB disk cache. Only fetches the URLs
+/// Logo and poster loading with a memory cache (200 MB at most) and a 300 MB disk cache. Only fetches the URLs
 /// providers give us; no third-party services.
 @MainActor
 final class ImageCache {
@@ -24,6 +24,7 @@ final class ImageCache {
 
     private init() {
         memory.countLimit = 2_000
+        memory.totalCostLimit = 200 << 20
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("IPTVStreamer/Images", isDirectory: true)
         let config = URLSessionConfiguration.default
@@ -38,11 +39,15 @@ final class ImageCache {
         memory.object(forKey: url as NSURL)?.image
     }
 
+    /// Whether the copy in memory is sharp enough to show at `maxPixelSize`.
+    func isSharp(_ url: URL, at maxPixelSize: CGFloat) -> Bool {
+        (memory.object(forKey: url as NSURL)?.requested ?? 0) >= maxPixelSize * 0.9
+    }
+
     func image(for url: URL, maxPixelSize: CGFloat = 256) async -> NSImage? {
         // A copy decoded smaller (a poster in a row, then on its detail page) is decoded again at
         // the larger size, from the disk cache.
-        let entry = memory.object(forKey: url as NSURL)
-        if let entry, entry.requested >= maxPixelSize * 0.9 { return entry.image }
+        if isSharp(url, at: maxPixelSize) { return cached(url) }
         let key = "\(Int(maxPixelSize))|\(url.absoluteString)"
         if let running = inFlight[key] { return await running.value }
         let session = self.session
@@ -55,7 +60,8 @@ final class ImageCache {
         inFlight[key] = nil
         // Keep the larger of what's cached and what was just decoded.
         if let image, maxPixelSize >= memory.object(forKey: url as NSURL)?.requested ?? 0 {
-            memory.setObject(Entry(image: image, requested: maxPixelSize), forKey: url as NSURL)
+            memory.setObject(Entry(image: image, requested: maxPixelSize), forKey: url as NSURL,
+                             cost: Int(image.size.width * image.size.height) * 4)
         }
         return image ?? cached(url)
     }
@@ -137,12 +143,12 @@ struct RemoteImage: View {
                 image = nil
                 return
             }
-            if let hit = ImageCache.shared.cached(url) {
-                image = hit
-                return
-            }
-            image = nil
+            // A copy made for a smaller place shows until the sharp one is ready.
+            image = ImageCache.shared.cached(url)
+            if ImageCache.shared.isSharp(url, at: maxPixelSize) { return }
             let loaded = await ImageCache.shared.image(for: url, maxPixelSize: maxPixelSize)
+            // Rows are reused: this one may be showing something else by now.
+            guard !Task.isCancelled else { return }
             // Fade in images that came from the network; cached ones appear instantly.
             withAnimation(.easeOut(duration: 0.2)) { image = loaded }
         }

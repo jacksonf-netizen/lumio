@@ -3,7 +3,7 @@ import Observation
 import IPTVCore
 import IPTVPlayback
 
-/// Owns the app's playback slots: the main player, the live preview pane and (later) multiview
+/// Owns the app's playback slots: the main player, the live preview pane and the multiview
 /// tiles. Each slot has its own PlaybackController and engines; all share one ConnectionManager.
 @MainActor
 @Observable
@@ -15,6 +15,7 @@ public final class PlayerHub {
     public private(set) var previousLiveItem: PlaybackItem?
     public private(set) var currentLiveItem: PlaybackItem?
 
+    @ObservationIgnored private var tiles: [PlaybackController] = []
     @ObservationIgnored let environment: AppEnvironment
     @ObservationIgnored let dependencies: PlaybackDependencies
 
@@ -31,7 +32,9 @@ public final class PlayerHub {
 
     /// Makes a controller for a multiview tile.
     public func makeTileController(_ index: Int) -> PlaybackController {
-        PlaybackController(purpose: .tile(index), settings: PlayerHub.loadSettings(environment), dependencies: dependencies)
+        let tile = PlaybackController(purpose: .tile(index), settings: PlayerHub.loadSettings(environment), dependencies: dependencies)
+        tiles.append(tile)
+        return tile
     }
 
     /// Plays in the main player. Stops the preview first if it's showing the same item, so a
@@ -42,14 +45,8 @@ public final class PlayerHub {
             currentLiveItem = item
         }
         let preview = self.preview
-        let main = self.main
-        if preview.item != nil {
-            Task {
-                await preview.stop()
-                main.play(item, debounce: debounce)
-            }
-        } else {
-            main.play(item, debounce: debounce)
+        main.play(item, debounce: debounce) {
+            if preview.item != nil { await preview.stop() }
         }
     }
 
@@ -65,6 +62,7 @@ public final class PlayerHub {
     public func reloadSettings() {
         let settings = PlayerHub.loadSettings(environment)
         main.settings = settings
+        for tile in tiles { tile.settings = settings }
         var previewSettings = settings
         previewSettings.zapDebounce = 0.5
         preview.settings = previewSettings

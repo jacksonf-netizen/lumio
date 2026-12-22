@@ -86,7 +86,7 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 | `PlaybackEngine` (protocol, main actor) | `load` → load id, `play`, `pause`, `stop` (closes the stream), `seek`, volume, mute, tracks, `metrics()`, `events`. |
 | `EngineRequest`, `EngineEvent`, `EngineFailure`, `PlaybackMetrics`, `MediaTrack`, `BufferPreset` | Engine inputs and outputs. |
 | `PlaybackItem`, `PlaybackSource`, `PlaybackPlan`, `FallbackLadder` | What to play, from which providers, and the ordered fallbacks. |
-| `PlaybackController` (main actor, `@Observable`) | The reconnect state machine: `play(_:debounce:)`, `stop()`, `retry()`, `pause/resume/seek`, tracks; publishes `phase`, `plan`, `metrics`, `reconnectCount`, `notice`, `redactedURL`. |
+| `PlaybackController` (main actor, `@Observable`) | The reconnect state machine: `play(_:debounce:after:)` (`after` closes another player's stream first), `stop()`, `retry()`, `pause/resume/seek`, tracks; publishes `phase`, `position`, `plan`, `metrics`, `reconnectCount`, `notice`, `redactedURL`. |
 | `MultiviewSession` (main actor) | Multiview's tiles: spreading them over providers, sound, layouts, capacity. |
 | `PlaybackDependencies` | Everything the controller needs, injectable: connections, `StreamURLResolver`, `PlaybackHistoryStore`, `SystemEventSource`, clock, engine factory, jitter. |
 | `PlaybackSettings` | Timeouts, attempts per rung, backoff, debounce. |
