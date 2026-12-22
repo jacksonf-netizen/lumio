@@ -72,6 +72,7 @@ final class LiveTVModel {
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
     @ObservationIgnored private var recentsTask: Task<Void, Never>?
     @ObservationIgnored private var channelTask: Task<Void, Never>?
+    @ObservationIgnored private var groupTask: Task<Void, Never>?
     @ObservationIgnored private var pendingNowNext: Set<EPGRef> = []
     @ObservationIgnored private var nowNextTask: Task<Void, Never>?
     @ObservationIgnored private var nowNextLoadedAt: [EPGRef: Date] = [:]
@@ -155,8 +156,9 @@ final class LiveTVModel {
         let catalog = self.catalog
         let filter = self.filter
         let includeHidden = showHidden
-        Task {
-            guard let loaded = try? await catalog.groups(filter: filter, includeHidden: includeHidden) else { return }
+        groupTask?.cancel()
+        groupTask = Task {
+            guard let loaded = try? await catalog.groups(filter: filter, includeHidden: includeHidden), !Task.isCancelled else { return }
             groups = loaded
             if selectedGroupID == nil || !loaded.contains(where: { $0.id == selectedGroupID }) {
                 selectedGroupID = "all"

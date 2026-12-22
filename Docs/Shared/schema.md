@@ -122,6 +122,12 @@ External-content tables kept in sync by triggers: `channelFTS(name)`, `programme
   `serverURL`; editing the list (`ProviderRepository.setLinks`) keeps the check columns of links
   that stay. `downSince` is set on the first failed check and cleared when the link answers.
 
+## Migration v10-programme-source
+
+- `programme.source` (integer, default 0): where a programme came from. 0 is the provider's own guide (or
+  its short guide), 1 a guide link the user added (`GuideLinkStore`). A provider's own import never
+  removes the links' rows.
+
 ## Derived and rebuildable data
 
 `logicalChannel` and `logicalChannelMember` can be deleted and rebuilt at any time from `channel`,

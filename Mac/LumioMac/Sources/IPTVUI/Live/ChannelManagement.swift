@@ -119,6 +119,7 @@ private struct EPGMatchSheet: View {
         .padding(20)
         .task(id: query) {
             try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
             let search = query.isEmpty ? channel.name : query
             results = (try? await model.library.searchGuideChannels(search)) ?? []
         }

@@ -135,7 +135,9 @@ public final class PlaybackController {
     @ObservationIgnored private var networkAvailable = true
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     /// How far into a movie or episode playback got, so a reconnect goes on from there.
-    @ObservationIgnored private var reached: Double?
+    private var reached: Double?
+    /// The stream was closed while paused; `resume` opens it again.
+    @ObservationIgnored private var isHeld = false
 
     private enum Input: Sendable {
         case engine(EngineEvent, from: EngineKind)
@@ -143,6 +145,7 @@ public final class PlaybackController {
         case network(Bool)
         case sleep
         case wake
+        case resume
     }
 
     private enum AttemptOutcome {
@@ -151,6 +154,14 @@ public final class PlaybackController {
         case networkLost
         case suspended
         case ended
+
+        /// The stream is gone, but not because it's over or no longer wanted.
+        var isInterruption: Bool {
+            switch self {
+            case .failed, .networkLost, .suspended: true
+            case .cancelled, .ended: false
+            }
+        }
     }
 
     public init(purpose: ConnectionPurpose, settings: PlaybackSettings = PlaybackSettings(), dependencies: PlaybackDependencies) {
@@ -179,12 +190,14 @@ public final class PlaybackController {
 
     /// Plays `item`, replacing whatever is playing. The previous stream is fully closed (and its
     /// connection slot released) before the new one opens. With `debounce`, opening waits briefly so
-    /// zapping through channels doesn't open a stream for every channel passed.
-    public func play(_ item: PlaybackItem, debounce: Bool = false) {
+    /// zapping through channels doesn't open a stream for every channel passed. `release` runs before
+    /// opening, to close another player's stream first; it's part of this one, so `stop` covers it too.
+    public func play(_ item: PlaybackItem, debounce: Bool = false, after release: (@MainActor () async -> Void)? = nil) {
         let previous = session
         previous?.cancel()
         self.item = item
         reached = nil
+        metrics = nil
         reconnectCount = 0
         lastError = nil
         setNotice(nil)
@@ -192,6 +205,7 @@ public final class PlaybackController {
         session = Task { [weak self] in
             await previous?.value
             guard let self, !Task.isCancelled else { return }
+            await release?()
             if debounce {
                 do { try await self.deps.clock.sleep(for: .seconds(self.settings.zapDebounce)) } catch { return }
             }
@@ -208,6 +222,7 @@ public final class PlaybackController {
         plan = nil
         redactedURL = nil
         metrics = nil
+        reached = nil
         transition(to: .idle, reason: "stop")
     }
 
@@ -240,7 +255,17 @@ public final class PlaybackController {
     }
 
     public func resume() {
-        engine?.play()
+        if isHeld { inbox?.post(.resume) } else { engine?.play() }
+    }
+
+    /// Where a movie or episode is, in seconds. Follows a seek at once, before the player gets there.
+    public var position: Double {
+        reached ?? metrics?.position ?? item?.startPosition ?? 0
+    }
+
+    /// Skips forward or back. Several in a row add up.
+    public func seek(by seconds: Double) {
+        seek(to: max(0, position + seconds))
     }
 
     public func seek(to seconds: Double) {
@@ -292,6 +317,8 @@ public final class PlaybackController {
         var noSlot = false
         /// Server-link switches this session, so a flapping provider can't loop forever.
         var serverSwitches = 0
+        var limitRetries = 0
+        var lastProvider: ProviderID?
 
         rungs: while index < plans.count {
             if Task.isCancelled { return }
@@ -301,12 +328,13 @@ public final class PlaybackController {
             if lease?.providerID != plan.source.providerID {
                 await closeStream()
                 if Task.isCancelled { return }
-                if index > 0 {
+                if let lastProvider, lastProvider != plan.source.providerID {
                     reconnectCount += 1
                     let name = plan.source.providerName.isEmpty ? "another provider" : plan.source.providerName
                     setNotice("Switching to \(name)…")
                     Log.playback.notice("Failover to \(plan.description, privacy: .public)")
                 }
+                lastProvider = plan.source.providerID
                 do {
                     lease = try await deps.connections.acquire(
                         plan.source.providerID, purpose: purpose,
@@ -330,6 +358,17 @@ public final class PlaybackController {
                 }
                 let outcome = await runAttempt(plan, item: item, isRetry: attempt > 0 || index > 0, mailbox)
                 if Task.isCancelled { return }
+
+                // It broke (or the Mac slept) while paused: stay paused, without a connection, and
+                // open it again when the user plays on. Nobody asked for sound before that.
+                if phase == .paused, outcome.isInterruption {
+                    isHeld = true
+                    defer { isHeld = false }
+                    await closeStream()
+                    guard await waitForResume(mailbox) else { return }
+                    transition(to: .connecting, reason: "resumed")
+                    continue rungs
+                }
 
                 switch outcome {
                 case .cancelled:
@@ -358,7 +397,10 @@ public final class PlaybackController {
                     await stopEngine()
                     if Task.isCancelled { return }
                     let wasWorking = playedFor >= settings.stableAfter
-                    if wasWorking { attempt = 0 }
+                    if wasWorking {
+                        attempt = 0
+                        limitRetries = 0
+                    }
                     Log.playback.error("""
                         Attempt \(attempt + 1) of \(plan.description, privacy: .public) failed after \
                         \(Int(playedFor))s: \(failure.description, privacy: .public)
@@ -380,8 +422,13 @@ public final class PlaybackController {
                         }
                         if Task.isCancelled { return }
                     }
-                    // The device, not the stream: nothing to record, nothing else to try.
-                    if failure.stopsFallback { break rungs }
+                    if failure.atConnectionLimit, limitRetries < settings.limitRetries,
+                       !plans[(index + 1)...].contains(where: { $0.source.providerID != plan.source.providerID }) {
+                        limitRetries += 1
+                        if phase != .connecting { transition(to: .reconnecting(attempt: limitRetries), reason: "connection limit") }
+                        do { try await deps.clock.sleep(for: .seconds(0.5 * Double(limitRetries))) } catch { return }
+                        continue attempts
+                    }
                     if failure.skipsToNextRung {
                         await deps.history.recordFailure(plan, error: failure)
                         if failure.providerRefused,
@@ -517,7 +564,7 @@ public final class PlaybackController {
                 if !available { Log.playback.notice("Network down while playing") }
             case .sleep:
                 return .suspended
-            case .wake:
+            case .wake, .resume:
                 break
             }
         }
@@ -541,6 +588,14 @@ public final class PlaybackController {
         while let input = await mailbox.next() {
             if Task.isCancelled { return false }
             if case .wake = input { return true }
+        }
+        return false
+    }
+
+    private func waitForResume(_ mailbox: Mailbox<Input>) async -> Bool {
+        while let input = await mailbox.next() {
+            if Task.isCancelled { return false }
+            if case .resume = input { return true }
         }
         return false
     }

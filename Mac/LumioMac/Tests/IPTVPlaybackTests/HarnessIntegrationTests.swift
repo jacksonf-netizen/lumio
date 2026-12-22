@@ -61,6 +61,86 @@ struct HarnessIntegrationTests {
         await player.shutdown()
     }
 
+    /// Joining a running channel starts between keyframes, where the first pictures can't be decoded.
+    /// That mustn't push the whole channel onto software decoding.
+    @Test(arguments: [1, 2, 3])
+    func joiningARunningChannelKeepsHardwareDecoding(channel: Int) async throws {
+        // Two viewers fill the harness's usual limit, and the last case's may still be closing.
+        try await Harness.control("maxconn?n=6")
+        let first = controller(), second = controller()
+        first.play(item(channel, formats: [.ts]))
+        #expect(await waitFor(10) { first.phase == .playing })
+        try await Task.sleep(for: .seconds(5)) // until the stream's start is out of the server's backlog
+        second.play(item(channel, formats: [.ts]))
+        #expect(await waitFor(10) { second.phase == .playing })
+        #expect(await waitFor(3) { second.metrics?.hardwareDecoder != nil })
+        #expect(second.metrics?.hardwareDecoder?.hasPrefix("videotoolbox") == true)
+        for player in [first, second] {
+            await player.stop()
+            await player.shutdown()
+        }
+        // The server notices closed connections a moment later; they'd count against the next test.
+        for _ in 0..<50 where try await Harness.openStreams() > 0 { try await Task.sleep(for: .milliseconds(100)) }
+        try await Harness.control("maxconn?n=2")
+    }
+
+    /// Pausing belongs to what was playing: the next channel plays.
+    @Test func aChannelChosenWhilePausedPlays() async throws {
+        let player = controller()
+        player.play(item(1, formats: [.ts]))
+        #expect(await waitFor(10) { player.phase == .playing })
+        player.pause()
+        #expect(await waitFor(3) { player.phase == .paused })
+        player.play(item(3, formats: [.ts]))
+        #expect(await waitFor(8) { player.phase == .playing })
+        await player.stop()
+        await player.shutdown()
+    }
+
+    /// With one connection, the server may still count the last channel's stream when the next one opens.
+    @Test func changingChannelsWorksWithOneConnection() async throws {
+        try await Harness.control("maxconn?n=1")
+        let player = controller()
+        var failed = 0
+        for turn in 0..<8 {
+            player.play(item([1, 3][turn % 2], formats: [.ts]))
+            if await !waitFor(8, { player.phase == .playing }) { failed += 1 }
+        }
+        #expect(failed == 0)
+        await player.stop()
+        await player.shutdown()
+        for _ in 0..<50 where try await Harness.openStreams() > 0 { try await Task.sleep(for: .milliseconds(100)) }
+        try await Harness.control("maxconn?n=2")
+    }
+
+    /// Pausing before the first picture, then playing, must end up playing (not stuck on "paused").
+    @Test func pausingWhileItOpensCanBeUndone() async throws {
+        let player = controller()
+        player.play(item(1, formats: [.ts]))
+        #expect(await waitFor(5) { player.engine != nil })
+        player.pause()
+        try await Task.sleep(for: .seconds(3))
+        player.resume()
+        #expect(await waitFor(5) { player.phase == .playing })
+        await player.stop()
+        await player.shutdown()
+    }
+
+    /// Stopping before mpv has said it's opening the stream must still close it: a stream nobody can
+    /// see would go on making sound and hold one of the provider's connections.
+    @Test func stoppingRightAfterOpeningClosesTheStream() async throws {
+        let engine = MPVEngine(headless: true)
+        let url = Harness.base.appending(path: "live/test/test/1.ts")
+        for _ in 0..<5 {
+            engine.load(EngineRequest(url: url, isLive: true, startPosition: nil, userAgent: "Lumio-Tests",
+                                      buffer: .normal, secrets: []))
+            await engine.stop()
+            try await Task.sleep(for: .milliseconds(700))
+            #expect(engine.debugProperty("idle-active") == "yes")
+        }
+        engine.shutdown()
+    }
+
     @Test func stallTriggersReconnectAndRecovers() async throws {
         try await Harness.control("normal")
         var settings = PlaybackSettings()
@@ -121,6 +201,11 @@ enum Harness {
         }.resume()
         _ = semaphore.wait(timeout: .now() + 2)
         return ok
+    }
+
+    static func openStreams() async throws -> Int {
+        let (data, _) = try await URLSession.shared.data(from: base.appending(path: "control/state"))
+        return (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["open_streams"] as? Int ?? 0
     }
 
     static func control(_ command: String) async throws {

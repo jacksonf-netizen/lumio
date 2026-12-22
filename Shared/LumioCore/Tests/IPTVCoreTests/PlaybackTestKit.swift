@@ -197,7 +197,7 @@ final class TestSystemEvents: SystemEventSource, @unchecked Sendable {
 @MainActor
 final class PlaybackWorld {
     let clock = TestClock()
-    let connections = ConnectionManager()
+    let connections: ConnectionManager
     let counter = StreamCounter()
     let history = RecordingHistory()
     let system = TestSystemEvents()
@@ -206,6 +206,8 @@ final class PlaybackWorld {
     /// Scripts applied to engines when they're created, by kind.
     var scripts: [EngineKind: [FakeEngine.Behavior]] = [:]
     var servers: any ServerHealth = NoServerHealth()
+
+    init(connections: ConnectionManager = ConnectionManager()) { self.connections = connections }
 
     func engine(_ kind: EngineKind, for purpose: ConnectionPurpose = .main) -> FakeEngine? {
         engines["\(purpose)-\(kind.rawValue)"]

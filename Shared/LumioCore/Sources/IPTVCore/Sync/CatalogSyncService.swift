@@ -122,7 +122,15 @@ public actor CatalogSyncService {
     private let clock: any AppClock
     private let servers: ServerFailover?
 
-    private var running: [ProviderID: Task<SyncReport, Never>] = [:]
+    private struct Run {
+        let id: UUID
+        let parts: RefreshParts
+        let task: Task<SyncReport, Never>
+    }
+
+    private var running: [ProviderID: Run] = [:]
+    /// Runs stopped to make way for a newer one, which reports for both.
+    private var replaced: Set<UUID> = []
     private var subscribers: [UUID: AsyncStream<SyncEvent>.Continuation] = [:]
 
     public init(database: AppDatabase, sources: any SourceFactory, connections: ConnectionManager,
@@ -162,24 +170,40 @@ public actor CatalogSyncService {
 
     // MARK: Refresh
 
-    /// Refreshes one provider. A refresh already running for it is shared, unless `restart` is set
-    /// (after its login or address changed, the running one still uses the old details): then it's
-    /// cancelled and a new one starts. `checkLinks` first tries all its server links (dead ones too),
-    /// so the refresh runs on the best one that works.
+    /// Refreshes one provider. A refresh already running for it is shared if it covers `parts`. If it
+    /// covers less, it's stopped and all of it is done again; if it's doing something else, this one
+    /// waits for it. `restart` stops it whatever it does (after its login or address changed, it still
+    /// uses the old details). `checkLinks` first tries all its server links (dead ones too), so the
+    /// refresh runs on the best one that works.
     @discardableResult
     public func refresh(_ providerID: ProviderID, parts: RefreshParts = .all, restart: Bool = false,
                         checkLinks: Bool = false) async -> SyncReport {
-        if restart, let existing = running[providerID] {
-            existing.cancel()
-            _ = await existing.value
-            if running[providerID] == existing { running[providerID] = nil }
+        var restart = restart
+        var parts = parts
+        while let current = running[providerID] {
+            if !restart, current.parts.isSuperset(of: parts) { return await current.task.value }
+            if restart || parts.isSuperset(of: current.parts) {
+                parts.formUnion(current.parts)
+                replaced.insert(current.id)
+                current.task.cancel()
+            }
+            _ = await current.task.value
+            if running[providerID]?.id == current.id { running[providerID] = nil }
+            // One started meanwhile already uses the new details.
+            restart = false
         }
-        if let existing = running[providerID] { return await existing.value }
-        let task = Task { await self.performRefresh(providerID, parts: parts, checkLinks: checkLinks) }
-        running[providerID] = task
-        let report = await task.value
-        // A restart may have replaced it with a newer run meanwhile.
-        if running[providerID] == task { running[providerID] = nil }
+        let wanted = parts
+        let id = UUID()
+        let run = Run(id: id, parts: wanted, task: Task {
+            let report = await self.performRefresh(providerID, parts: wanted, checkLinks: checkLinks)
+            // Said before the run ends, so it can't come after the next one's "started".
+            if !self.replaced.contains(id) { self.emit(.finished(providerID, report)) }
+            return report
+        })
+        running[providerID] = run
+        let report = await run.task.value
+        if running[providerID]?.id == id { running[providerID] = nil }
+        replaced.remove(id)
         return report
     }
 
@@ -198,7 +222,7 @@ public actor CatalogSyncService {
 
     /// Cancels all running refreshes (e.g. when quitting or removing a provider).
     public func cancel(_ providerID: ProviderID? = nil) {
-        for (id, task) in running where providerID == nil || id == providerID { task.cancel() }
+        for (id, run) in running where providerID == nil || id == providerID { run.task.cancel() }
     }
 
     func stalePart(of provider: Provider) -> RefreshParts {
@@ -228,7 +252,6 @@ public actor CatalogSyncService {
         }
         guard var provider = try? providers.provider(id: providerID) else {
             report.error = "Provider not found"
-            emit(.finished(providerID, report))
             return report
         }
 
@@ -376,7 +399,6 @@ public actor CatalogSyncService {
             ? nil
             : report.partErrors.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.key.rawValue): \($0.value)" }.joined(separator: "\n")
         try? providers.updateStatus(provider)
-        emit(.finished(providerID, report))
         Log.sync.info("Refresh \(providerID, privacy: .public) done; errors: \(report.partErrors.count)")
         return report
     }
@@ -389,7 +411,6 @@ public actor CatalogSyncService {
         try? providers.updateStatus(provider)
         let id = provider.id
         Log.sync.error("Refresh \(id, privacy: .public) failed: \(text, privacy: .public)")
-        emit(.finished(id, report))
         return report
     }
 

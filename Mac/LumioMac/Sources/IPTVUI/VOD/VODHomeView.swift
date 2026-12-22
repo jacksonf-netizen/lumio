@@ -60,10 +60,12 @@ struct VODHomeView: View {
         }
         .lights(state.room, by: RoomSubject(path.last))
         .task(id: "\(filter)") { await load() }
-        .task(id: search) {
+        .task(id: "\(filter) \(search)") {
             guard !search.isEmpty else { return }
             try? await Task.sleep(for: .milliseconds(250))
-            searchResults = (try? await state.vod.items(vodKind, filter: filter, search: search, limit: 300)) ?? []
+            guard !Task.isCancelled else { return }
+            let found = (try? await state.vod.items(vodKind, filter: filter, search: search, limit: 300)) ?? []
+            if !Task.isCancelled { searchResults = found }
         }
         .onChange(of: state.vodProgressVersion) { Task { await loadRecents() } }
         .onChange(of: state.providers.syncing.isEmpty) { _, idle in if idle { Task { await load() } } }

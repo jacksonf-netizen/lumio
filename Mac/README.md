@@ -4,7 +4,7 @@ Everything only the Mac app uses. It builds on the shared code in [`Shared/`](..
 
 | | |
 |---|---|
-| `project.yml` | XcodeGen spec for the app and its installer service; holds the version number |
+| `project.yml` | XcodeGen spec for the app and its installer service (the version is in `version.properties`, at the top of the repository) |
 | `App/` | The app shell (`IPTVMac`: windows, menus) and the update installer (`LumioInstaller`) |
 | `LumioMac/` | Swift package with the Mac screens (`IPTVUI`, SwiftUI) and players (`IPTVPlayback`, mpv and AVPlayer) |
 | `Config/` | Code-signing settings (`Local.xcconfig` is yours and never committed) |

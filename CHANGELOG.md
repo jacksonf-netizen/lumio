@@ -8,6 +8,31 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+- Watching uses less battery: most live channels were decoded by the processor instead of the Mac's
+  video chip, because the first pictures after joining a channel can't be decoded and Lumio gave up on
+  the chip too early. Interlaced channels (1080i) still use the processor.
+- The app is a quarter smaller: 40 MB instead of 54.
+- Fixed: with a one-connection subscription, changing channel could end in "all connections are in use",
+  because the provider was still counting the channel you'd just left. Lumio now asks again for a few seconds.
+- Fixed: after pausing, the next channel you picked didn't start.
+- Fixed: a stream stopped in the moment it opened could go on unseen, with sound, holding a connection.
+  The same could happen to a multiview tile you closed while it was starting.
+- Fixed: something paused when the Mac went to sleep, or when its stream broke, tried to start again by
+  itself, or ended in an error. It now stays paused, without using a connection, until you press play.
+- Fixed: in multiview, the channel keys and menu commands started a hidden player behind the tiles. Play/Pause
+  and Mute now act on the tile you're hearing.
+- Fixed: changed playback settings reached multiview only after reopening Lumio.
+- Fixed: a movie that needed Try Again didn't remember how far you got.
+- Skipping several times in a row in a movie now adds up, and dragging the time bar moves the movie once,
+  when you let go.
+- Channels you only pass while changing channel no longer fill Recently Watched.
+- Fixed: a row could show another channel's logo while scrolling, pictures could stay blurry after being
+  shown small elsewhere, and a slow group could replace the one picked after it.
+- Fixed: Refresh All could skip the channels and still say "up to date", if Lumio was fetching only the
+  guide at that moment.
+- Pictures in memory are limited to 200 MB, and live channels no longer keep video you've already seen:
+  four multiview tiles use less than half the memory they did.
+
 ## 0.7.2 — 2026-12-13
 
 Your screen now stays on while you're watching.

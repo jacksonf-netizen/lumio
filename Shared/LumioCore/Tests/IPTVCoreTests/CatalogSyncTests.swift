@@ -158,6 +158,42 @@ struct CatalogSyncTests {
         _ = await (a, b)
     }
 
+    /// Refresh All while the automatic check is only fetching the guide: the channels are refreshed
+    /// too, and it's reported once, with what the whole refresh did.
+    @Test func aFullRefreshDoesntSettleForASmallerOne() async throws {
+        let events = await service.events()
+        let finished = Task {
+            var reports: [SyncReport] = []
+            for await event in events {
+                guard case .finished(_, let report) = event else { continue }
+                reports.append(report)
+                if report.live != nil { break }
+            }
+            return reports
+        }
+        transportA.delay = .milliseconds(300)
+        async let small = service.refresh(providerA.id, parts: .catalog)
+        try await Task.sleep(for: .milliseconds(50))
+        transportA.delay = nil
+        let full = await service.refresh(providerA.id, parts: .all)
+        _ = await small
+        #expect(full.live != nil)
+        #expect(full.guide != nil)
+        #expect(await finished.value.count == 1)
+    }
+
+    /// Asking for the guide while the channels are refreshing waits its turn instead of being dropped.
+    @Test func anotherPartIsRefreshedAfterTheRunningOne() async throws {
+        transportA.delay = .milliseconds(100)
+        async let catalog = service.refresh(providerA.id, parts: .catalog)
+        try await Task.sleep(for: .milliseconds(50))
+        let guide = await service.refresh(providerA.id, parts: .guide)
+        let first = await catalog
+        #expect(first.live != nil)
+        #expect(first.error == nil)
+        #expect(guide.guide != nil)
+    }
+
     @Test func aRefreshFinishingAfterAnEditKeepsTheEdit() async throws {
         // The user renames the provider and changes its address while a slow refresh is running.
         transportA.delay = .milliseconds(300)

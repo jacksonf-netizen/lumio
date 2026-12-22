@@ -232,8 +232,7 @@ public struct PlayerScreen: View {
     }
 
     private func seek(by seconds: Double) {
-        guard let position = controller.metrics?.position else { return }
-        controller.seek(to: max(0, position + seconds))
+        controller.seek(by: seconds)
         showControls()
     }
 
@@ -346,9 +345,12 @@ struct InfoBanner: View {
 struct VODScrubber: View {
     let controller: PlaybackController
     let title: String
+    /// Where the knob is while it's dragged. The film moves once it's let go: following every step
+    /// would ask the provider for another piece of the file each time.
+    @State private var dragged: Double?
 
     var body: some View {
-        let position = controller.metrics?.position ?? 0
+        let position = dragged ?? controller.position
         let duration = controller.metrics?.duration ?? 0
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
@@ -357,7 +359,11 @@ struct VODScrubber: View {
             }
             HStack(spacing: 10) {
                 Text(Self.format(position)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                Slider(value: Binding(get: { position }, set: { controller.seek(to: $0) }), in: 0...max(duration, 1))
+                Slider(value: Binding(get: { position }, set: { dragged = $0 }), in: 0...max(duration, 1)) { editing in
+                    guard !editing, let target = dragged else { return }
+                    controller.seek(to: target)
+                    dragged = nil
+                }
                     .controlSize(.small)
                     .tint(.white)
                 Text("-" + Self.format(max(0, duration - position))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -367,7 +373,7 @@ struct VODScrubber: View {
         .padding(.top, 6)
     }
 
-    static func format(_ seconds: Double) -> String {
+    nonisolated static func format(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds > 0 else { return "0:00" }
         let s = Int(seconds)
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)

@@ -78,7 +78,7 @@ public enum SmokeTest {
                 // `-scrollTo N`: scroll the page down that far first.
                 let scroll = UserDefaults.standard.double(forKey: "scrollTo")
                 if scroll > 0, let content = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 })?.contentView {
-                    func scrollViews(in view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews) }
+                    @MainActor func scrollViews(in view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews) }
                     let tallest = scrollViews(in: content).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
                     tallest?.contentView.scroll(to: NSPoint(x: 0, y: scroll))
                 }
@@ -381,6 +381,13 @@ public enum SmokeTest {
 
         // 7. Multiview: opened from the player, over the whole window; four tiles.
         let sectionBefore = state.section
+        func chrome() -> String {
+            guard let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) else { return "no window" }
+            return "toolbar=\(window.toolbar?.isVisible ?? false) title=\(window.titleVisibility.rawValue) transparent=\(window.titlebarAppearsTransparent) buttons=\(window.standardWindowButton(.closeButton)?.alphaValue ?? -1)"
+        }
+        let chromeBefore = chrome()
+        state.watch(first, in: state.live.channels)
+        _ = await waitFor(10) { state.hub.main.phase == .playing }
         state.startMultiview(with: first)
         try? await Task.sleep(for: .seconds(1))
         log("\(t()) \(state.isMultiviewPresented && !state.isPlayerPresented && state.section == sectionBefore ? "" : "FAIL ")multiview opened from the player (section stays \(state.section.rawValue))")
@@ -395,6 +402,18 @@ public enum SmokeTest {
         log("\(t()) multiview tiles=\(tiles) warning=\(state.multiview.warning ?? "none") harness=\(await control(harness, "state"))")
         try? await Task.sleep(for: .seconds(1))
         snapshot("4-multiview")
+        // The channel keys are for the player; it mustn't start behind the tiles.
+        state.zap(by: 1)
+        state.lastChannel()
+        try? await Task.sleep(for: .seconds(1))
+        log("\(t()) \(state.hub.main.phase == .idle && !state.isPlayerPresented ? "" : "FAIL ")channel keys in multiview: main=\(state.hub.main.phase)")
+        let bufferBefore = state.hub.main.settings.buffer
+        try? state.environment.settings.set(BufferPreset.large, for: .bufferPreset)
+        state.hub.reloadSettings()
+        let tileBuffers = Set(state.multiview.tiles.map(\.controller.settings.buffer))
+        log("\(t()) \(tileBuffers == [.large] ? "" : "FAIL ")a changed setting reaches the tiles: \(tileBuffers.map(\.rawValue))")
+        try? state.environment.settings.set(bufferBefore, for: .bufferPreset)
+        state.hub.reloadSettings()
 
         // Double-clicking a tile goes back to the full-window player on that channel. Every
         // connection is in use here, so the tiles must close before the player opens its stream.
@@ -410,6 +429,18 @@ public enum SmokeTest {
         try? await Task.sleep(for: .seconds(1.5))
         let inUse = await state.environment.connections.totalInUse
         log("\(t()) after stopping multiview: leases=\(inUse) harness=\(await control(harness, "state"))")
+        log("\(t()) \(chrome() == chromeBefore ? "" : "FAIL ")window as it was before the player: \(chrome()) (before: \(chromeBefore))")
+
+        // Closed right after opening, while the preview is still letting go of its connection.
+        if let item = try? state.environment.items.liveItem(providerID: first.providerID, streamID: first.streamID) {
+            state.hub.playPreview(item)
+            _ = await waitFor(8) { state.hub.preview.phase == .playing }
+        }
+        state.watch(first)
+        try? await Task.sleep(for: .milliseconds(20))
+        state.closePlayer()
+        try? await Task.sleep(for: .seconds(3))
+        log("\(t()) \(state.hub.main.phase == .idle ? "" : "FAIL ")opened and closed at once: main=\(state.hub.main.phase)")
 
         await imageSafety(state: state, harness: harness, t: t)
         await vod(state: state, providerID: provider.id, t: t)
@@ -571,6 +602,7 @@ public enum SmokeTest {
             _ = await waitFor(10) { state.hub.main.phase == .playing }
             try? await Task.sleep(for: .seconds(2))
             log("\(t()) resumed at \(Int(state.hub.main.metrics?.position ?? -1))s")
+            await dragTimeBar(state: state, t: t)
             state.closePlayer()
             try? await Task.sleep(for: .seconds(1))
         }
@@ -1176,6 +1208,37 @@ public enum SmokeTest {
     }
 
     /// A click at "x,y" from the window's top left, sent straight to the window.
+    /// Drags the movie's time bar from where it is to 40% of the way, with real mouse events.
+    /// (Lumio only offers to resume from 30 s on, which the checks after this one look for.)
+    private static func dragTimeBar(state: AppState, t: () -> String) async {
+        state.hub.main.pause()
+        try? await Task.sleep(for: .seconds(1))
+        snapshot("5c-movie-controls")
+        let duration = state.hub.main.metrics?.duration ?? 0
+        guard duration > 0, let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width >= 800 }),
+              let content = window.contentView else { return log("FAIL no movie to drag") }
+        let before = state.hub.main.position
+        // SwiftUI draws the slider without a view of its own, so this goes by where `ControlsBar` puts
+        // it: centred, 77 points up, the knob's middle moving over 637 points.
+        func place(_ fraction: Double) -> NSPoint {
+            NSPoint(x: content.bounds.midX - 320 + 637 * fraction, y: 77)
+        }
+        let start = before / duration
+        let steps: [(NSEvent.EventType, Double)] = [(.leftMouseDown, start), (.leftMouseDragged, 0.8), (.leftMouseDragged, 0.5),
+                                                    (.leftMouseDragged, 0.4), (.leftMouseUp, 0.4)]
+        for (type, fraction) in steps {
+            guard let event = NSEvent.mouseEvent(with: type, location: place(fraction), modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+            NSApp.postEvent(event, atStart: false)
+        }
+        try? await Task.sleep(for: .seconds(2))
+        let after = state.hub.main.position
+        let right = abs(after - duration * 0.4) < duration * 0.05
+        log("\(t()) \(right ? "" : "FAIL ")time bar dragged from \(Int(before))s to \(Int(after))s of \(Int(duration))s")
+        state.hub.main.resume()
+    }
+
     private static func click(_ point: Substring, in window: NSWindow) {
         let numbers = point.split(separator: ",").compactMap { Double($0) }
         guard numbers.count == 2 else { return log("can't click at \(point)") }

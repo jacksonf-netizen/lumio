@@ -37,12 +37,12 @@ struct ChannelLogo: View {
                 image = nil
                 return
             }
-            if let hit = ImageCache.shared.cached(url) {
-                image = hit
-                return
-            }
-            image = nil
-            image = await ImageCache.shared.image(for: url, maxPixelSize: maxPixelSize)
+            // A copy made for a smaller place shows until the sharp one is ready.
+            image = ImageCache.shared.cached(url)
+            if ImageCache.shared.isSharp(url, at: maxPixelSize) { return }
+            let loaded = await ImageCache.shared.image(for: url, maxPixelSize: maxPixelSize)
+            // Rows are reused: this one may be showing another channel by now.
+            if !Task.isCancelled { image = loaded }
         }
     }
 }
@@ -122,9 +122,8 @@ final class ChannelLogoTile: NSView {
         self.url = url
         show(nil)
         guard let url else { return }
-        if let cached = ImageCache.shared.cached(url) {
-            show(cached)
-        } else {
+        show(ImageCache.shared.cached(url))
+        if !ImageCache.shared.isSharp(url, at: maxPixelSize) {
             Task { [weak self] in
                 let image = await ImageCache.shared.image(for: url, maxPixelSize: maxPixelSize)
                 if self?.url == url { self?.show(image) }

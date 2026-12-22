@@ -65,10 +65,9 @@ public final class VODProgressTracker {
                 try? await library.saveProgress(kind: kind, providerID: providerID, itemID: itemID, position: position, duration: duration)
                 onSave()
             }
-            // Wait for this item to start.
+            // Wait for this item to start (a failed one may be tried again).
             while !Task.isCancelled, controller.item?.id == item.id, controller.phase != .playing {
                 try? await Task.sleep(for: .milliseconds(500))
-                if case .failed = controller.phase { return }
             }
             while !Task.isCancelled, controller.item?.id == item.id {
                 if let metrics = controller.metrics, let current = metrics.position, current > 0 {

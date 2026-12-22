@@ -19,7 +19,7 @@ settings:
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     DEAD_CODE_STRIPPING: YES
 packages:
-  # Code shared with the other Lumio apps.
+  # Everything that isn't interface.
   LumioCore:
     path: ../Shared/LumioCore
   # The Mac app's own screens and players.
@@ -67,6 +67,12 @@ targets:
           # No get-task-allow in Release builds (Xcode adds it to locally signed builds otherwise),
           # so other processes can't attach a debugger to the app you use day to day.
           CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+          # Leave out the names of the player's and the app's functions (14 MB). They're kept beside
+          # the build in Lumio.app.dSYM, which turns the addresses in a crash report back into names.
+          DEPLOYMENT_POSTPROCESSING: YES
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_STYLE: all
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
     info:
       path: App/IPTVMac/Info.plist
       properties:
