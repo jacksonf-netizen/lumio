@@ -86,7 +86,7 @@ that offers HTTPS fixes that.
 - Movies and series aren't merged across providers the way live channels are, and there's no
   automatic "next episode".
 - Picture in Picture works only for streams playing through AVPlayer (HLS), and with four
-  multiview tiles playing for hours, memory use slowly grows (about 2 MB a minute).
+  multiview tiles playing for hours, memory use slowly grows (under 1 MB a minute).
 
 ## Licence and credits
 

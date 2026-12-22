@@ -204,7 +204,8 @@ Mac (Xcode, the signing keys). Without it you can still edit, run the core's tes
   [changelog](CHANGELOG.md).
 - In the core with no Mac screen yet: guide links (`GuideLinkStore`) and `ShortGuideFiller`, which
   asks the provider what's on when it has no guide file.
-- Known gaps: memory grows about 2 MB a minute with four multiview tiles; Picture in Picture only works with
+- Known gaps: with four multiview tiles, memory still creeps up (under 1 MB a minute) and 1–2% of frames
+  can be dropped, cause unknown; Picture in Picture only works with
   AVPlayer; movies and series aren't merged across providers; no automatic next episode.
 
 ## Keeping this guide true
