@@ -164,7 +164,7 @@ real ones (`-databaseName NAME` → `dev-NAME.sqlite`):
 | `-databaseName smoke -smokeTest http://127.0.0.1:8098 -smokeTestB http://127.0.0.1:8099 -smokeTestMoved http://127.0.0.1:8097` | End-to-end run of every section (two providers, plus a renumbered one), logging `SMOKE …` lines; any `FAIL` is a problem. Saves screenshots to the container's tmp folder. |
 | `-databaseName layout -layoutTest http://127.0.0.1:8098` | Every section at three window sizes; prints `OVERFLOW` for anything past the edge |
 | `-databaseName probe -playProbe http://127.0.0.1:8098 -probeChannel 2 -probeSeconds 30` | Plays one channel and logs buffer, drops and decoder every 2 s |
-| `-databaseName soak -smokeTest http://127.0.0.1:8097 -soakMinutes 240 -soakTiles 4` | Long playback run for memory checks |
+| `-databaseName soak -smokeTest http://127.0.0.1:8097 -soakMinutes 240 -soakTiles 4` | Long playback run for memory checks. Its window opens behind others, so its `drops` count means nothing unless you bring it to the front |
 | `-databaseName perf -perfTest YES` | Guide drawing timings |
 | `-databaseName clip -guideClipTest YES` (with `IPTV_DEV_SEED=1`) | Scrolls the guide and checks nothing is drawn outside it |
 
@@ -218,7 +218,7 @@ Measured on this Mac against the harness (so network quality isn't included):
 | Smooth guide with 1,000+ channels × 7 days | 1,500 channels × 8 days (576,000 programmes): frame draw median 0.5 ms, p95 9 ms |
 | Stable memory, 4 h of live playback | Flat after the first 30 min (+4 MB over 2.5 h); survived sleep |
 | Stable memory, 4-tile multiview | Not flat: +0.7 MB a minute in a 14-minute run (2026-12-21); `leaks` finds nothing. Not measured over hours since live stopped keeping shown video |
-| No dropped frames, 4-tile multiview | Not met: 0 to 200 a minute of about 7,500, varying between runs, before and after that change. One channel at a time drops none |
+| No dropped frames, 4-tile multiview | Met while the window can be seen: 7 of about 50,000, also with the graphics chip kept busy (2026-12-23, short runs, not full screen). Hidden, it drops many, which is fine |
 | Large guide import | 700,000 programmes (~150 MB XML) in 44 s, peak memory growth 13 MB |
 
 Four simultaneous mpv players (H.264 + HEVC 1080p) all decode on VideoToolbox with 0 dropped

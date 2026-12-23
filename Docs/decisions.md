@@ -30,6 +30,10 @@ it when you make or reverse one: what was chosen, why, and what would change the
 - **Live channels keep nothing that's been shown, and mpv may not lend unused buffer to it (2026-12-21).**
   Live can't be skipped back, yet mpv kept up to 64 MB a stream. Four tiles went from 680 to 299 MB after four
   minutes. Films keep 16 MB, for skipping back.
+- **Frames dropped while the window is hidden are left alone (2026-12-23).** Covered, or on another desktop,
+  mpv skips frames: up to a second in every tile as the window goes out of view, and some later if the graphics
+  chip is busy. (Probably macOS is slow to hand it surfaces to draw on; not proven.) Visible, four tiles dropped 7 of about 50,000.
+  Look again only if frames drop in a window you can see.
 - **The core is separate from the app.** It began as code shared with the TV app. It stays separate because it
   can be tested in seconds without opening a window.
 - **Two empty lists in a row are needed before a refresh empties the library.** Servers sometimes answer with
