@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import GRDB
 import Observation
@@ -278,7 +279,15 @@ final class LiveTVModel {
         Task { try? await library.rename(group, to: name) }
     }
 
+    /// Asks first: a group the user put together can't be brought back.
     func deleteGroup(_ group: ChannelGroup) {
+        let alert = NSAlert()
+        alert.messageText = "Delete “\(group.name)”?"
+        alert.informativeText = "The channels in it stay in Lumio and in your other groups. You can't undo this."
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
         Task { try? await library.deleteGroup(group) }
     }
 

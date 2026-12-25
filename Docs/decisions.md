@@ -5,6 +5,10 @@ it when you make or reverse one: what was chosen, why, and what would change the
 
 ## The product
 
+- **Lumio follows Apple's Human Interface Guidelines, except where Jackson chose otherwise (2026-12-25).** Kept on
+  purpose: Settings is a page at the foot of the sidebar, not a window of its own (⌘, opens it); the sidebar is
+  buttons, not a list; selections use the room's color, not the accent color. ⌘P plays and pauses, as Lumio
+  can't print.
 - **Picture quality isn't traded for battery (2026-12-21).** Enlarging the picture with a simpler method
   would save 0.5 to 1 W on an M1 Pro. Jackson said no, on battery too.
 - **The screen stays on while something plays, but not for Live TV's silent preview (2026-12-13).** Otherwise

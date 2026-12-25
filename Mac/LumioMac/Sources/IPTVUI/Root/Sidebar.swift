@@ -49,7 +49,8 @@ struct Sidebar: View {
                 Text(SidebarItem.settings.title)
                 Spacer(minLength: 0)
                 if !state.providers.unreachable.isEmpty {
-                    Circle().fill(.red).frame(width: 7, height: 7)
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(.red)
                         .help("A provider's server links are all down")
                         .accessibilityLabel("Problem with a provider")
                 }
@@ -90,7 +91,8 @@ private struct SidebarTile: View {
                 // White text reads well on the block in every room (RoomLightTests).
                 if isSelected { shape.fill(Color(light.block)) } else { shape.fill(.primary.opacity(hovering ? 0.15 : 0.09)) }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .outlined(RoundedRectangle(cornerRadius: 14, style: .continuous), selected: isSelected)
+            .contentShape([.interaction, .focusEffect], RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -125,6 +127,11 @@ private struct SidebarRowStyle: ButtonStyle {
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
                 .animation(.easeOut(duration: 0.12), value: hovering)
+                .overlay {
+                    if style.isSelected {
+                        Color.clear.outlined(RoundedRectangle(cornerRadius: 8, style: .continuous), selected: true)
+                    }
+                }
                 .accessibilityAddTraits(style.isSelected ? .isSelected : [])
         }
     }
@@ -237,17 +244,21 @@ struct SearchField: View {
                 Button { state.searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .help("Clear search")
-                    .accessibilityLabel("Clear search")
+                    .named("Clear Search")
             }
         }
         .padding(.horizontal, 11)
         .frame(height: 34)
         .background(.primary.opacity(state.section == .search ? 0.14 : 0.09), in: Capsule())
+        .outlined(Capsule())
         .overlay(Capsule().strokeBorder(.primary.opacity(focused ? 0.45 : 0), lineWidth: 1.5))
         .contentShape(Capsule())
         .onTapGesture { focused = true }
         .animation(.easeOut(duration: 0.15), value: focused)
+        .onChange(of: state.findRequests) {
+            // Once the sidebar is there: a box that isn't on screen can't be typed in.
+            DispatchQueue.main.async { focused = true }
+        }
         .onChange(of: state.searchText) { _, text in
             if !text.isEmpty { state.section = .search }
         }

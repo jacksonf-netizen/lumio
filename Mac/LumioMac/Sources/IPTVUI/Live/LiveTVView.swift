@@ -205,7 +205,7 @@ private struct GroupList: View {
             Button(group.isHidden ? "Unhide Group" : "Hide Group") { model.setHidden(!group.isHidden, group: group) }
         }
         if group.kind == .custom {
-            Button("Delete Group", role: .destructive) { model.deleteGroup(group) }
+            Button("Delete Group…", role: .destructive) { model.deleteGroup(group) }
         }
     }
 }
@@ -232,12 +232,13 @@ private struct ChannelList: View {
                     Button { model.searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.borderless)
                         .foregroundStyle(.secondary)
-                        .help("Clear filter")
+                        .named("Clear Filter")
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(.primary.opacity(0.08), in: Capsule())
+            .outlined(Capsule())
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
 
@@ -306,16 +307,17 @@ struct ChannelRow: View {
                         .lineLimit(1)
                         .foregroundStyle(channel.isHidden ? .secondary : .primary)
                     if channel.isFavorite {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
+                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(Color.favorite)
+                            .accessibilityLabel("Favorite")
                     }
                     if channel.sourceProviders.count > 1 {
                         Text("×\(channel.sourceProviders.count)")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .help("Available from \(channel.sourceProviders.count) providers")
                     }
                     if channel.isHidden {
-                        Image(systemName: "eye.slash").font(.caption2).foregroundStyle(.secondary)
+                        Image(systemName: "eye.slash").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Hidden")
                     }
                 }
                 if let now = nowNext?.now {
@@ -368,7 +370,7 @@ private struct Stage: View {
     }
 
     private var picture: some View {
-        PlayerView(controller: state.hub.preview, compact: true)
+        PlayerView(controller: state.hub.preview, compact: true, cornerRadius: PlayerView.previewRadius)
             .overlay {
                 if !model.previewEnabled || state.hub.preview.item == nil {
                     VStack(spacing: 8) {
@@ -380,7 +382,6 @@ private struct Stage: View {
                     .foregroundStyle(.white.opacity(0.6))
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .onTapGesture(count: 2) { model.watchSelected() }
     }
 }

@@ -46,6 +46,16 @@ public enum SmokeTest {
             }
             return
         }
+        // `-menuTest YES`: only the menu bar's part of the smoke test (a few seconds, no harness).
+        if UserDefaults.standard.bool(forKey: "menuTest") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                NSApp.activate(ignoringOtherApps: true)
+                await menus(state: state, t: { "menus" })
+                exit(0)
+            }
+            return
+        }
         if UserDefaults.standard.bool(forKey: "perfTest") {
             Task { @MainActor in
                 await perf(state: state)
@@ -450,6 +460,7 @@ public enum SmokeTest {
         sidebarSections(state: state, t: t)
         await refreshAll(state: state, t: t)
         await settingsTabs(state: state, t: t)
+        await menus(state: state, t: t)
 
         // Search and backup
         let searchStart = Date()
@@ -721,6 +732,75 @@ public enum SmokeTest {
         state.setSection(.recents, shown: true)
         let back = state.hiddenSections.isEmpty
         log("\(t()) \(moved && kept && back ? "" : "FAIL ")sidebar sections: moved off=\(moved) kept=\(kept) shown again=\(back)")
+    }
+
+    /// The menu bar: no shortcut twice, none of the system's own, the ones every Mac app has are
+    /// there, and typing in the search box keeps its keys.
+    private static func menus(state: AppState, t: () -> String) async {
+        func items(_ menu: NSMenu) -> [NSMenuItem] {
+            menu.update()
+            return menu.items.flatMap { item in [item] + (item.submenu.map(items) ?? []) }
+        }
+        func shortcut(_ item: NSMenuItem) -> String {
+            let flags = item.keyEquivalentModifierMask
+            let isUpper = item.keyEquivalent != item.keyEquivalent.lowercased()
+            return (flags.contains(.control) ? "⌃" : "") + (flags.contains(.option) ? "⌥" : "") + (flags.contains(.shift) || isUpper ? "⇧" : "")
+                + (flags.contains(.command) ? "⌘" : "") + item.keyEquivalent.uppercased()
+        }
+        guard let bar = NSApp.mainMenu else { return log("FAIL \(t()) no menu bar") }
+        let keyed = items(bar).filter { !$0.keyEquivalent.isEmpty && !$0.isAlternate && !$0.isHidden }
+        let byShortcut = Dictionary(grouping: keyed, by: shortcut)
+        let twice = byShortcut.filter { Set($0.value.map(\.title)).count > 1 }.map { "\($0.key): \($0.value.map(\.title))" }
+        let taken = keyed.filter { ["⌥⌘D", "⌃⌘D"].contains(shortcut($0)) || (shortcut($0) == "⌥⌘M" && $0.title != "Minimize All") }.map(\.title)
+        let missing = ["⌘,", "⌘F", "⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⇧⌘R"].filter { byShortcut[$0] == nil }
+        log("\(twice.isEmpty && taken.isEmpty && missing.isEmpty ? "" : "FAIL ")\(t()) menu shortcuts: \(keyed.count), twice=\(twice) the system's=\(taken) missing=\(missing)")
+        for menu in bar.items { log("menu \(menu.title): \((menu.submenu?.items ?? []).filter { !$0.isHidden }.map { $0.isSeparatorItem ? "–" : "\($0.title) \(shortcut($0))" })") }
+
+        func press(_ characters: String, code: UInt16, _ flags: NSEvent.ModifierFlags = .command) {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: characters,
+                                               charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { return }
+            _ = bar.performKeyEquivalent(with: event)
+        }
+        let window = { (title: String) in NSApp.windows.first { $0.title == title && $0.isVisible } }
+        for (key, code, title) in [("g", UInt16(5), "Guide"), ("p", UInt16(35), "Player")] {
+            press(key, code: code, [.command, .option])
+            let opened = await waitFor(3) { window(title) != nil }
+            window(title)?.close()
+            log("\(opened ? "" : "FAIL ")\(t()) ⌥⌘\(key.uppercased()) opens the \(title) window=\(opened)")
+        }
+        // Typing goes to the app in front, so this part needs Lumio there (someone may be using the Mac).
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
+        guard await waitFor(5, { NSApp.isActive && NSApp.keyWindow != nil }) else {
+            return log("\(t()) skipped ⌘F and typing: another app is in front (active=\(NSApp.isActive) key window=\(NSApp.keyWindow?.title ?? "none"))")
+        }
+        press(",", code: 43)
+        let settings = await waitFor(2) { state.section == .settings }
+        press("2", code: 19)
+        let live = await waitFor(2) { state.section == .liveTV }
+        log("\(settings && live ? "" : "FAIL ")\(t()) ⌘, opens Settings=\(settings) ⌘2 opens Live TV=\(live)")
+        // ⌘F and typing, from a page with the sidebar open and closed in turn.
+        var lost: [String] = []
+        for round in 1...6 {
+            if round > 1 { press("2", code: 19); _ = await waitFor(2) { state.section == .liveTV } }
+            if round.isMultiple(of: 2) {
+                NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+                try? await Task.sleep(for: .seconds(0.8))
+            }
+            press("f", code: 3)
+            let box = await waitFor(3) { state.section == .search && NSApp.keyWindow?.firstResponder is NSTextView }
+            // (Nobody types within a tenth of a second of ⌘F.)
+            try? await Task.sleep(for: .milliseconds(100))
+            (NSApp.keyWindow?.firstResponder as? NSTextView)?.insertText("news", replacementRange: NSRange(location: NSNotFound, length: 0))
+            if await waitFor(2, { state.searchText == "news" }) == false { lost.append("round \(round): active=\(NSApp.isActive) key window=\(NSApp.keyWindow?.title ?? "none") section=\(state.section) cursor in a box=\(box) search=\"\(state.searchText)\"") }
+        }
+        log("\(lost.isEmpty ? "" : "FAIL ")\(t()) ⌘F, then typing, 6 times: lost=\(lost)")
+        let changes = state.channelChangeCount
+        press("\u{8}", code: 51)
+        let cleared = await waitFor(2) { state.searchText.isEmpty }
+        let kept = state.channelChangeCount == changes && !state.isPlayerPresented
+        log("\(cleared && kept ? "" : "FAIL ")\(t()) ⌘⌫ in the search box: cleared=\(cleared) channel kept=\(kept)")
     }
 
     /// General and Content, opened from tab names remembered before they were merged.

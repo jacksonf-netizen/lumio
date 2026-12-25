@@ -145,9 +145,7 @@ private struct ProviderRow: View {
                 ServerLinkList(links: links, active: provider.serverURL)
                 details
                 if provider.isEnabled, links.allDown {
-                    Label(allDownMessage, systemImage: "exclamationmark.octagon.fill")
-                        .font(.caption)
-                        .foregroundStyle(.red)
+                    ProblemLabel(allDownMessage, systemImage: "exclamationmark.octagon.fill", color: .red)
                 }
                 if let syncStep {
                     HStack(spacing: 6) {
@@ -158,9 +156,7 @@ private struct ProviderRow: View {
                     .foregroundStyle(.secondary)
                 } else if let error = provider.lastError, !links.allDown {
                     // (With every link down, the message above already says why.)
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    ProblemLabel(error)
                         .lineLimit(3)
                         .textSelection(.enabled)
                 }
@@ -188,13 +184,13 @@ private struct ProviderRow: View {
             }
                 .buttonStyle(.borderless)
                 .disabled(syncStep != nil || !provider.isEnabled)
-                .help("Refresh now")
+                .named("Refresh Now")
             Button(action: edit) { Image(systemName: "pencil") }
                 .buttonStyle(.borderless)
-                .help("Edit")
+                .named("Edit…")
             Button(role: .destructive, action: remove) { Image(systemName: "trash") }
                 .buttonStyle(.borderless)
-                .help("Remove provider")
+                .named("Remove…")
         }
         .padding(.vertical, 4)
         .contextMenu {
@@ -221,20 +217,25 @@ private struct ProviderRow: View {
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
-            .background(color.opacity(0.18), in: Capsule())
-            .foregroundStyle(color)
+            // The words in the text color: green on pale green can't be read.
+            .background(color.opacity(0.28), in: Capsule())
     }
 
     private var details: some View {
         let parts: [String] = [
             provider.expiresAt.map { "Expires \($0.formatted(date: .abbreviated, time: .omitted))" },
             connectionsText,
-            status.map { "\($0.counts.channels.formatted()) channels · \($0.counts.movies.formatted()) movies · \($0.counts.series.formatted()) series · \($0.counts.programmes.formatted()) guide entries" },
+            status.map { [Self.count($0.counts.channels, "channel", "channels"), Self.count($0.counts.movies, "movie", "movies"),
+                          Self.count($0.counts.series, "series", "series"), Self.count($0.counts.programmes, "guide entry", "guide entries")].joined(separator: " · ") },
             provider.lastRefreshAt.map { "Updated \($0.formatted(.relative(presentation: .named)))" },
         ].compactMap { $0 }
         return Text(parts.joined(separator: "  ·  "))
             .font(.caption)
             .foregroundStyle(.secondary)
+    }
+
+    private static func count(_ number: Int, _ one: String, _ many: String) -> String {
+        "\(number.formatted()) \(number == 1 ? one : many)"
     }
 
     private var connectionsText: String? {
@@ -396,7 +397,7 @@ private struct ServerLinkList: View {
                     GridRow {
                         Text("\(link.position + 1)")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .gridColumnAlignment(.trailing)
                         Text(link.url.absoluteString)
                             .font(.caption)

@@ -23,6 +23,7 @@ struct RoomButtonStyle: ButtonStyle {
                 .frame(height: 34)
                 .foregroundStyle(quiet ? AnyShapeStyle(.primary) : AnyShapeStyle(Color(nsColor: .windowBackgroundColor)))
                 .background(.primary.opacity(strength), in: Capsule())
+                .outlined(Capsule())
                 .contentShape(Capsule())
                 .contentShape(.focusEffect, Capsule())
                 .opacity(isEnabled ? 1 : 0.4)
@@ -57,6 +58,7 @@ struct TileButtonStyle: ButtonStyle {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.quaternary.opacity(configuration.isPressed ? 1 : (hovering ? 0.8 : 0.5)),
                             in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .outlined(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .onHover { hovering = $0 }
                 .animation(.easeOut(duration: 0.12), value: hovering)

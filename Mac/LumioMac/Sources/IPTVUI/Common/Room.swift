@@ -88,10 +88,12 @@ struct RoomBackground: View {
     var windowSize: CGSize? = nil
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let dark = colorScheme == .dark
-        let near = Color(room.light.color(.near, dark: dark)), far = Color(room.light.color(.far, dark: dark))
+        // With Increase Contrast the whole wall is the far corner's shade, where text stands out most.
+        let near = Color(room.light.color(contrast == .increased ? .far : .near, dark: dark)), far = Color(room.light.color(.far, dark: dark))
         GeometryReader { geometry in
             let size = windowSize ?? geometry.size
             RadialGradient(colors: [near, far], center: UnitPoint(x: 0.68, y: 0.28), startRadius: size.height * 0.15,

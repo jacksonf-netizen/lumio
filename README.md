@@ -58,6 +58,19 @@ but get no more updates.
 | ← → | Back 10 s, forward 30 s (movies and episodes) |
 | Esc | Closes the top-most thing, then the player |
 
+Anywhere in Lumio:
+
+| Key | Does |
+|---|---|
+| ⌘1 to ⌘5 | Recents, Live TV, Movies, Series, Favorites |
+| ⌘F | Search |
+| ⌘, | Settings |
+| ⌘P | Play or pause |
+| ⌘↑ ⌘↓ | Previous or next channel |
+| ⌥⌘↑ ⌥⌘↓ | Volume |
+| ⌃⌘M | Multiview |
+| ⇧⌘R | Refresh all providers |
+
 Right-click a channel to favorite, rename or hide it, add it to a group, fix its guide match, or
 choose which provider's copy it uses. The Window menu opens the guide or the player in a window of
 its own.
