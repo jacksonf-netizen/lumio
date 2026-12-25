@@ -8,8 +8,10 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
-Lumio now follows Apple's guidelines for Mac apps more closely: complete menus, the usual shortcuts,
-better reading contrast, and controls that work with the keyboard and VoiceOver.
+## 0.8.0 — 2026-12-25
+
+Lumio now has complete menus and the usual Mac shortcuts, is easier to read, and works better with the keyboard
+and VoiceOver. A channel paused while it's opening now plays when you press play.
 
 - The usual shortcuts work: ⌘, opens Settings, ⌘F puts the cursor in the search box, and ⌘1 to ⌘5 open
   Recents, Live TV, Movies, Series and Favorites.
