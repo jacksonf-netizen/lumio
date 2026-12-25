@@ -67,6 +67,42 @@ struct PlaybackEdgeCaseTests {
         await controller.stop()
     }
 
+    /// Pausing before the first picture and playing on goes back to opening. If that stream then never
+    /// comes, it's tried again like any other: the user has already asked for it to play.
+    @Test func pausingWhileItOpensCanBeUndone() async throws {
+        let world = PlaybackWorld()
+        world.scripts[.mpv] = [.hang, .play]
+        let controller = world.makeController()
+        controller.play(TestItems.live())
+        #expect(await world.run(until: { world.engine(.mpv)?.loads.count == 1 }))
+        controller.pause()
+        #expect(controller.phase == .paused)
+        await world.run(seconds: 3)
+        #expect(controller.phase == .paused)
+        controller.resume()
+        #expect(controller.phase == .connecting)
+        #expect(await world.run(until: { controller.phase == .playing }))
+        #expect(world.engine(.mpv)?.loads.count == 2)
+        await controller.stop()
+    }
+
+    /// Left paused before the first picture, it stays paused, gives its connection back, and opens on play.
+    @Test func pausedWhileItOpensStaysPaused() async throws {
+        let world = PlaybackWorld()
+        world.scripts[.mpv] = [.hang, .play]
+        let controller = world.makeController()
+        controller.play(TestItems.live())
+        #expect(await world.run(until: { world.engine(.mpv)?.loads.count == 1 }))
+        controller.pause()
+        await world.run(seconds: 60)
+        #expect(controller.phase == .paused)
+        #expect(world.engine(.mpv)?.loads.count == 1)
+        #expect(await world.connections.totalInUse == 0)
+        controller.resume()
+        #expect(await world.run(until: { controller.phase == .playing }))
+        await controller.stop()
+    }
+
     /// The numbers of the last thing played would otherwise be saved as this film's position.
     @Test func aNewItemStartsWithoutTheLastOnesNumbers() async throws {
         let world = PlaybackWorld()

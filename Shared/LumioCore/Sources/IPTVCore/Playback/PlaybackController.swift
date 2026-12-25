@@ -136,6 +136,9 @@ public final class PlaybackController {
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     /// How far into a movie or episode playback got, so a reconnect goes on from there.
     private var reached: Double?
+    /// A stream is open but hasn't shown a picture yet. Engines don't report pausing reliably before
+    /// that, so until then `pause` and `resume` set the phase themselves.
+    @ObservationIgnored private var isOpening = false
     /// The stream was closed while paused; `resume` opens it again.
     @ObservationIgnored private var isHeld = false
 
@@ -252,10 +255,16 @@ public final class PlaybackController {
 
     public func pause() {
         engine?.pause()
+        if isOpening { transition(to: .paused, reason: "paused while opening") }
     }
 
     public func resume() {
-        if isHeld { inbox?.post(.resume) } else { engine?.play() }
+        if isHeld {
+            inbox?.post(.resume)
+            return
+        }
+        engine?.play()
+        if isOpening, phase == .paused { transition(to: .connecting, reason: "resumed while opening") }
     }
 
     /// Where a movie or episode is, in seconds. Follows a seek at once, before the player gets there.
@@ -484,6 +493,7 @@ public final class PlaybackController {
                                     buffer: settings.buffer, secrets: credentials)
         let loadID = engine.load(request)
         currentLoad = (plan.engine, loadID)
+        isOpening = true
         if !isRetry { transition(to: .connecting, reason: "open \(plan.description)") }
         Log.playback.info("Load #\(loadID) \(plan.description, privacy: .public) \(self.redactedURL ?? "", privacy: .public)")
 
@@ -505,6 +515,7 @@ public final class PlaybackController {
                 guard kind == plan.engine, event.loadID == loadID else { continue }
                 switch event.kind {
                 case .playing:
+                    isOpening = false
                     lastProgressAt = clock.now()
                     if playingSince == nil {
                         playingSince = clock.now()
@@ -522,7 +533,8 @@ public final class PlaybackController {
                         transition(to: buffering ? .buffering : .playing, reason: buffering ? "buffering" : "buffered")
                     }
                 case .paused:
-                    transition(to: .paused, reason: "paused")
+                    // (Before the picture it may be late news, from before a `resume`.)
+                    if !isOpening { transition(to: .paused, reason: "paused") }
                 case .endOfStream:
                     if item.isLive {
                         return networkAvailable ? .failed(EngineFailure(.endOfStream), playedFor: playedFor()) : .networkLost
@@ -634,6 +646,7 @@ public final class PlaybackController {
 
     private func stopEngine() async {
         currentLoad = nil
+        isOpening = false
         await engine?.stop()
     }
 

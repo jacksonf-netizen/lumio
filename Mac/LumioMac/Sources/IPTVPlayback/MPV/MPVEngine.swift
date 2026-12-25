@@ -21,7 +21,8 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
     private var loadForEntry: [Int64: Int] = [:]
     /// The entry mpv is playing or opening (it has reported START_FILE, but not END_FILE).
     private var currentEntry: Int64?
-    private var sentFirstFrame = false
+    /// mpv has a picture for the current load, whether it's playing or paused.
+    private var gotFirstFrame = false
     private var isPaused = false
     /// The request for the current load, for probing the HTTP status after a failure.
     private var currentRequest: EngineRequest?
@@ -141,7 +142,7 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
     public func load(_ request: EngineRequest) -> Int {
         nextLoadID += 1
         let id = nextLoadID
-        sentFirstFrame = false
+        gotFirstFrame = false
         currentRequest = request
         redaction += request.secrets.filter { !redaction.contains($0) }
         lastErrorLine = nil
@@ -310,16 +311,15 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
         switch event {
         case .startFile(let entry):
             currentEntry = entry
-            sentFirstFrame = false
+            gotFirstFrame = false
 
         case .playbackRestart:
             guard let entry = currentEntry, let loadID = loadForEntry[entry] else { return }
             matchOutputToDrawable()
-            if !isPaused {
-                if !sentFirstFrame { checkHardwareDecoding() }
-                sentFirstFrame = true
-                emit(.playing, for: loadID)
-            }
+            if !gotFirstFrame { checkHardwareDecoding() }
+            // Also when it's paused: mpv says this only once, so playing on has to know the picture is there.
+            gotFirstFrame = true
+            if !isPaused { emit(.playing, for: loadID) }
 
         case .endFile(let entry, let reason, let error):
             let loadID = loadForEntry.removeValue(forKey: entry)
@@ -358,9 +358,9 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
             switch name {
             case "pause":
                 isPaused = value
-                if value { emit(.paused, for: loadID) } else if sentFirstFrame { emit(.playing, for: loadID) }
+                if value { emit(.paused, for: loadID) } else if gotFirstFrame { emit(.playing, for: loadID) }
             case "paused-for-cache":
-                if sentFirstFrame { emit(.buffering(value), for: loadID) }
+                if gotFirstFrame { emit(.buffering(value), for: loadID) }
             default:
                 break
             }

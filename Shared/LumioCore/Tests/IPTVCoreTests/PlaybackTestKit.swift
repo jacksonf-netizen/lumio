@@ -82,6 +82,9 @@ final class FakeEngine: PlaybackEngine {
     private(set) var stopCount = 0
     private(set) var loadID = 0
     private var isOpen = false
+    /// Whether the current load has got as far as a picture. Until then the real engines say nothing
+    /// about playing or pausing that can be relied on, so neither does this one.
+    private var hasPicture = false
     /// When false, metrics stop advancing (a stall).
     var flowing = true
     private var position = 0.0
@@ -104,10 +107,12 @@ final class FakeEngine: PlaybackEngine {
         isOpen = true
         counter.opened()
         flowing = true
+        hasPicture = false
         position = request.startPosition ?? 0
         let behavior = script.isEmpty ? .play : script.removeFirstOrLast()
         switch behavior {
         case .play:
+            hasPicture = true
             continuation.yield(EngineEvent(loadID: loadID, .playing))
         case .fail(let failure):
             continuation.yield(EngineEvent(loadID: loadID, .failed(failure)))
@@ -117,8 +122,8 @@ final class FakeEngine: PlaybackEngine {
         return loadID
     }
 
-    func play() { continuation.yield(EngineEvent(loadID: loadID, .playing)) }
-    func pause() { continuation.yield(EngineEvent(loadID: loadID, .paused)) }
+    func play() { if hasPicture { continuation.yield(EngineEvent(loadID: loadID, .playing)) } }
+    func pause() { if hasPicture { continuation.yield(EngineEvent(loadID: loadID, .paused)) } }
 
     func stop() async {
         stopCount += 1

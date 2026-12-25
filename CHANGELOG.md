@@ -25,6 +25,8 @@ better reading contrast, and controls that work with the keyboard and VoiceOver.
   from the keyboard, and a multiview tile's buttons are in its right-click menu too.
 - Deleting a channel group asks first.
 - Fixed: the preview had square corners on Recents, Favorites and the guide while nothing was playing in it.
+- Fixed: a channel or movie paused before its first picture appeared could stay on "paused" after you pressed
+  play, and close by itself a few seconds later. It now goes on.
 
 ## 0.7.3 — 2026-12-21
 
