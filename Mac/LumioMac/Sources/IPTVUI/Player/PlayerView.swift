@@ -187,6 +187,7 @@ struct StreamBadges: View {
 struct DiagnosticsOverlay: View {
     let controller: PlaybackController
     var close: (() -> Void)? = nil
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         let m = controller.metrics
@@ -220,7 +221,7 @@ struct DiagnosticsOverlay: View {
         .font(.system(size: 11, design: .monospaced))
         .foregroundStyle(.white)
         .padding(10)
-        .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+        .background(.black.opacity(reduceTransparency ? 0.95 : 0.65), in: RoundedRectangle(cornerRadius: 8))
         .textSelection(.enabled)
         .frame(maxWidth: 520, alignment: .leading)
     }

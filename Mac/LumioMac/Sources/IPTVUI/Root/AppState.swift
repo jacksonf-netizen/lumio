@@ -30,6 +30,8 @@ public final class AppState {
     public var section: SidebarItem = .recents
     /// What's in the sidebar's search box; the Search page lists what it finds.
     var searchText = ""
+    /// Bumped by Edit → Find…, which puts the cursor in the search box.
+    private(set) var findRequests = 0
     /// Sections switched off in Settings → General. Settings itself can't be.
     public private(set) var hiddenSections: Set<SidebarItem> = []
     /// The full-screen player overlay in the main window.
@@ -100,12 +102,33 @@ public final class AppState {
         section = SidebarItem.allCases.first(where: isShown) ?? .settings
     }
 
+    /// Opens a section from the menu bar. What covers the window (the player, multiview) is closed first,
+    /// or the section would open unseen behind it.
+    func go(to item: SidebarItem) {
+        if isMultiviewPresented { closeMultiview() }
+        if isPlayerPresented { closePlayer() }
+        section = item
+    }
+
+    /// Edit → Find…: the Search page, with the cursor in the search box.
+    func find() {
+        go(to: .search)
+        findRequests += 1
+    }
+
     /// Refreshes every provider, as the button in Settings does.
     public func refreshAllProviders() { providers.refreshAll() }
 
     /// What Play/Pause and Mute act on: the player, or the multiview tile you're hearing.
     var heardPlayer: PlaybackController {
         isMultiviewPresented ? multiview.tiles[multiview.audioTile].controller : hub.main
+    }
+
+    /// Playback → Volume Up and Volume Down.
+    func changeVolume(by step: Double) {
+        let player = heardPlayer
+        player.volume = min(1, max(0, (player.isMuted ? 0 : player.volume) + step))
+        if step > 0 { player.isMuted = false }
     }
 
     func togglePause() {

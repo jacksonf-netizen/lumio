@@ -29,6 +29,7 @@ When two of these conflict, the earlier one wins.
 4. **Live TV first.** Fast channel changes, a good guide, one entry per channel however many providers have it.
 5. **Fast at real sizes.** A real provider has 55,000 channels and 200,000 movies. Lists open at once.
 6. **Good to look at, and obvious.** The app shows what it's doing: a button that seems to do nothing is a bug.
+   It follows Apple's Human Interface Guidelines ([how](Docs/Mac/development.md#the-look)).
 7. **Light on battery**, but never by lowering picture quality or removing features. Jackson decided this.
 
 Out of scope unless Jackson asks: other platforms, M3U and Stalker playlists, recording and catch-up,

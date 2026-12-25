@@ -8,6 +8,23 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+Lumio now follows Apple's guidelines for Mac apps more closely: complete menus, the usual shortcuts,
+better reading contrast, and controls that work with the keyboard and VoiceOver.
+
+- The usual shortcuts work: ⌘, opens Settings, ⌘F puts the cursor in the search box, and ⌘1 to ⌘5 open
+  Recents, Live TV, Movies, Series and Favorites.
+- The menu bar now has what's in the toolbar and the player: List or Guide, the preview, hidden channels,
+  volume, the guide, and a Help item that opens Lumio's page.
+- Changed: Multiview is ⌃⌘M and Stream Info is ⌘I. Their old shortcuts (⌥⌘M and ⌥⌘D) belong to macOS: they
+  minimize every window and hide the Dock.
+- Fixed: ⌥⌘G and ⌥⌘P, which open the guide and the player in windows of their own, did nothing.
+- Fixed: ⌘⌫, ⌘↑ and ⌘↓ changed the channel while you were typing in a text box.
+- Easier to read: the favorite star and the "Active" badge in light mode, warnings, and small gray text. With the
+  Mac's Increase Contrast on, buttons and selections get an outline.
+- VoiceOver names every button in the player and multiview, and can read the guide. Episodes can be played
+  from the keyboard, and a multiview tile's buttons are in its right-click menu too.
+- Deleting a channel group asks first.
+
 ## 0.7.3 — 2026-12-21
 
 Watching uses less battery, multiview needs less than half the memory, and more than a dozen bugs are

@@ -34,12 +34,12 @@ struct MovieDetailView: View {
                         Image(systemName: isFavorite ? "star.fill" : "star")
                     }
                     .buttonStyle(.roomQuiet)
-                    .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
+                    .named(isFavorite ? "Remove from Favorites" : "Add to Favorites")
                     Button { toggleWatched() } label: {
                         Image(systemName: progress?.isWatched == true ? "checkmark.circle.fill" : "checkmark.circle")
                     }
                     .buttonStyle(.roomQuiet)
-                    .help(progress?.isWatched == true ? "Mark as unwatched" : "Mark as watched")
+                    .named(progress?.isWatched == true ? "Mark as Unwatched" : "Mark as Watched")
                 }
                 if let plot = details?.plot ?? movie?.plot {
                     Text(plot).font(.body).foregroundStyle(.secondary).frame(maxWidth: 640, alignment: .leading)
@@ -49,7 +49,7 @@ struct MovieDetailView: View {
                     if let cast = details?.cast { LabeledLine(label: "Cast", value: cast) }
                 }
                 if let loadError {
-                    Text(loadError).font(.caption).foregroundStyle(.orange)
+                    ProblemLabel(loadError)
                 }
             }
         }
@@ -160,11 +160,12 @@ struct SeriesDetailView: View {
                     }
                     Button { toggleFavorite() } label: { Image(systemName: isFavorite ? "star.fill" : "star") }
                         .buttonStyle(.roomQuiet)
+                        .named(isFavorite ? "Remove from Favorites" : "Add to Favorites")
                 }
                 if let plot = series?.plot {
                     Text(plot).foregroundStyle(.secondary).frame(maxWidth: 640, alignment: .leading)
                 }
-                if let loadError { Text(loadError).font(.caption).foregroundStyle(.orange) }
+                if let loadError { ProblemLabel(loadError) }
             }
         } below: {
             VStack(alignment: .leading, spacing: 12) {
@@ -272,6 +273,21 @@ private struct EpisodeRow: View {
     @State private var hovering = false
 
     var body: some View {
+        // A button, so the keyboard and VoiceOver can play an episode too.
+        Button(action: play) { row }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .help("Play")
+            .contextMenu {
+                Button("Play", action: play)
+                Button(watchedLabel, action: toggleWatched)
+            }
+            .accessibilityAction(named: watchedLabel, toggleWatched)
+    }
+
+    private var watchedLabel: String { progress?.isWatched == true ? "Mark as Unwatched" : "Mark as Watched" }
+
+    private var row: some View {
         HStack(alignment: .top, spacing: 14) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.5))
@@ -294,7 +310,7 @@ private struct EpisodeRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("\(episode.episodeNumber). \(episode.title)").font(.headline).lineLimit(1)
-                    if progress?.isWatched == true { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                    if progress?.isWatched == true { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Watched") }
                 }
                 HStack(spacing: 8) {
                     if let duration = episode.durationSeconds { Text("\(duration / 60) min") }
@@ -308,12 +324,6 @@ private struct EpisodeRow: View {
         .padding(8)
         .background(hovering ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture(perform: play)
-        .contextMenu {
-            Button("Play", action: play)
-            Button(progress?.isWatched == true ? "Mark as Unwatched" : "Mark as Watched", action: toggleWatched)
-        }
     }
 }
 

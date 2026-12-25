@@ -190,6 +190,54 @@ final class GuideGridView: NSView {
         needsDisplay = true
     }
 
+    // MARK: VoiceOver
+
+    /// The grid is one drawing, so without this VoiceOver finds nothing in it. Each channel on screen
+    /// is an element, read with what's on now; the arrow keys then say each programme as it's selected.
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .list }
+    override func accessibilityLabel() -> String? { "Guide" }
+
+    override func accessibilityChildren() -> [Any]? {
+        let usable = NSRect(x: 0, y: metrics.headerHeight, width: bounds.width, height: max(0, bounds.height - metrics.headerHeight))
+        return visibleRows().compactMap { row -> GuideRowElement? in
+            let y = metrics.headerHeight + CGFloat(row) * metrics.rowHeight - offset.y
+            let frame = NSRect(x: 0, y: y, width: bounds.width, height: metrics.rowHeight).intersection(usable)
+            guard !frame.isEmpty, let window else { return nil }
+            let element = GuideRowElement()
+            element.setAccessibilityParent(self)
+            element.setAccessibilityRole(.button)
+            element.setAccessibilityLabel(spoken(row: row, programme: row == selectedRow ? selectedProgramme : programmeOn(row)))
+            element.setAccessibilityFrame(window.convertToScreen(convert(frame, to: nil)))
+            element.setAccessibilitySelected(row == selectedRow)
+            let channel = channels[row]
+            element.press = { [weak self] in self?.onActivate?(channel, nil) }
+            return element
+        }
+    }
+
+    private func programmeOn(_ row: Int) -> Programme? {
+        let now = Date()
+        guard let ref = channels[row].epg else { return nil }
+        return dataSource?.programmes(for: ref, day: dayIndex(for: now))?.first { $0.start <= now && $0.stop > now }
+    }
+
+    private func spoken(row: Int, programme: Programme?) -> String {
+        guard let programme else { return "\(channels[row].name), no information" }
+        let start = programme.start.formatted(date: .omitted, time: .shortened)
+        let stop = programme.stop.formatted(date: .omitted, time: .shortened)
+        return "\(channels[row].name), \(programme.title), \(start) to \(stop)"
+    }
+
+    /// Says the programme an arrow key just moved to.
+    private func announceSelection() {
+        guard NSWorkspace.shared.isVoiceOverEnabled, let row = selectedRow, channels.indices.contains(row) else { return }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: spoken(row: row, programme: selectedProgramme),
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+    }
+
     // MARK: Drawing
 
     private let cellFont = NSFont.systemFont(ofSize: 12.5, weight: .medium)
@@ -278,7 +326,12 @@ final class GuideGridView: NSView {
             fill = NSColor.labelColor.withAlphaComponent(isPast ? 0.04 : (isNow ? 0.2 : 0.08))
         }
         fill.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9).fill()
+        let cell = NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9)
+        cell.fill()
+        if effectiveAppearance.isHighContrast {
+            NSColor.labelColor.withAlphaComponent(0.55).setStroke()
+            cell.stroke()
+        }
 
         let textColor: NSColor = selected ? .windowBackgroundColor : (kind != nil ? .white : (isPast ? .secondaryLabelColor : .labelColor))
         let inner = rect.insetBy(dx: 10, dy: 7)
@@ -299,7 +352,7 @@ final class GuideGridView: NSView {
                           width: viewport.width - metrics.channelWidth - 2, height: metrics.rowHeight - 4)
         NSColor.labelColor.withAlphaComponent(0.03).setFill()
         NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9).fill()
-        NSAttributedString(string: text, attributes: [.font: cellSubFont, .foregroundColor: NSColor.tertiaryLabelColor])
+        NSAttributedString(string: text, attributes: [.font: cellSubFont, .foregroundColor: NSColor.secondaryLabelColor])
             .draw(at: NSPoint(x: rect.minX + 10, y: rect.midY - 7))
     }
 
@@ -521,6 +574,7 @@ final class GuideGridView: NSView {
         let programme = channels[row].epg.flatMap { dataSource?.programmes(for: $0, day: dayIndex(for: time))?.first { $0.start <= time && $0.stop > time } }
         select(row: row, programme: programme)
         scrollToRow(row)
+        announceSelection()
     }
 
     private func stepProgramme(forward: Bool) {
@@ -532,8 +586,19 @@ final class GuideGridView: NSView {
         let next = forward ? candidates.first { $0.start >= reference.stop } : candidates.last { $0.stop <= reference.start }
         guard let next else { return }
         select(row: row, programme: next)
+        announceSelection()
         reveal(NSRect(x: x(for: next.start) - 20, y: metrics.headerHeight + CGFloat(row) * metrics.rowHeight,
                       width: x(for: next.stop) - x(for: next.start) + 40, height: metrics.rowHeight))
+    }
+}
+
+/// One channel of the guide, for VoiceOver.
+private final class GuideRowElement: NSAccessibilityElement {
+    var press: (() -> Void)?
+
+    override func accessibilityPerformPress() -> Bool {
+        press?()
+        return press != nil
     }
 }
 

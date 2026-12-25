@@ -57,6 +57,7 @@ struct LumioApp: App {
             SidebarCommands()
             if let state {
                 UpdateCommands(state: state)
+                NavigationCommands(state: state)
                 PlaybackCommands(state: state)
                 ProviderCommands(state: state)
                 #if DEBUG
@@ -73,7 +74,7 @@ struct LumioApp: App {
             }
         }
         .defaultSize(width: 1200, height: 720)
-        .keyboardShortcut("g", modifiers: [.command, .option])
+        .commandsRemoved() // its Window menu item is in NavigationCommands
 
         // A separate player window. While it's open, playing a channel shows here instead of as an overlay.
         Window("Player", id: "player") {
@@ -83,7 +84,7 @@ struct LumioApp: App {
             }
         }
         .defaultSize(width: 1280, height: 720)
-        .keyboardShortcut("p", modifiers: [.command, .option])
+        .commandsRemoved()
     }
 }
 
