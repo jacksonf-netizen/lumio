@@ -188,7 +188,7 @@ private struct TileView: View {
     var body: some View {
         ZStack {
             if tile.channel != nil {
-                PlayerView(controller: tile.controller, compact: true)
+                PlayerView(controller: tile.controller, compact: true, cornerRadius: 8)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
                         if let channel = tile.channel { state.watchFromMultiview(channel) }

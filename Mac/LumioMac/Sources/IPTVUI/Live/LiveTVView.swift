@@ -370,7 +370,7 @@ private struct Stage: View {
     }
 
     private var picture: some View {
-        PlayerView(controller: state.hub.preview, compact: true)
+        PlayerView(controller: state.hub.preview, compact: true, cornerRadius: PlayerView.previewRadius)
             .overlay {
                 if !model.previewEnabled || state.hub.preview.item == nil {
                     VStack(spacing: 8) {
@@ -382,7 +382,6 @@ private struct Stage: View {
                     .foregroundStyle(.white.opacity(0.6))
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .onTapGesture(count: 2) { model.watchSelected() }
     }
 }

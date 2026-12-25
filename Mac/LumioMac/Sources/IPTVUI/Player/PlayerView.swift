@@ -8,19 +8,26 @@ public struct PlayerView: View {
     let controller: PlaybackController
     var showsDiagnostics: Bool
     var compact: Bool
+    /// The black, the picture and what's over it are each rounded: SwiftUI's own clipping sometimes
+    /// left the corners square while nothing played.
+    var cornerRadius: CGFloat
+    /// How round every preview is.
+    static let previewRadius: CGFloat = 14
     /// Short buffering hiccups are normal; only mention buffering once it lasts.
     @State private var longBuffering = false
 
-    public init(controller: PlaybackController, showsDiagnostics: Bool = false, compact: Bool = false) {
+    public init(controller: PlaybackController, showsDiagnostics: Bool = false, compact: Bool = false, cornerRadius: CGFloat = 0) {
         self.controller = controller
         self.showsDiagnostics = showsDiagnostics
         self.compact = compact
+        self.cornerRadius = cornerRadius
     }
 
     public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
-            Color.black
-            VideoSurface(engine: controller.engine)
+            shape.fill(.black)
+            VideoSurface(engine: controller.engine, cornerRadius: cornerRadius)
                 .opacity(controller.phase == .playing || controller.phase == .buffering || controller.phase == .paused
                          || controller.phase.isRecovering ? 1 : 0)
 
@@ -50,6 +57,7 @@ public struct PlayerView: View {
             }
             .padding(compact ? 6 : 16)
         }
+        .rounded(cornerRadius)
         .task(id: controller.phase == .buffering) {
             longBuffering = false
             guard controller.phase == .buffering else { return }
@@ -130,6 +138,14 @@ public struct PlayerView: View {
             .environment(\.colorScheme, .dark)
             .transition(.opacity)
         }
+    }
+}
+
+private extension View {
+    /// Leaves a square player alone: clipping the full-window picture would be work for nothing.
+    @ViewBuilder
+    func rounded(_ radius: CGFloat) -> some View {
+        if radius > 0 { clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous)) } else { self }
     }
 }
 

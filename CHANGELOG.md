@@ -24,6 +24,7 @@ better reading contrast, and controls that work with the keyboard and VoiceOver.
 - VoiceOver names every button in the player and multiview, and can read the guide. Episodes can be played
   from the keyboard, and a multiview tile's buttons are in its right-click menu too.
 - Deleting a channel group asks first.
+- Fixed: the preview had square corners on Recents, Favorites and the guide while nothing was playing in it.
 
 ## 0.7.3 — 2026-12-21
 

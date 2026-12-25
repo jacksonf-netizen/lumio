@@ -324,10 +324,9 @@ private struct GuideContent: View {
         VStack(spacing: 0) {
             if !compact {
                 HStack(alignment: .center, spacing: 26) {
-                    PlayerView(controller: state.hub.preview, compact: true)
+                    PlayerView(controller: state.hub.preview, compact: true, cornerRadius: PlayerView.previewRadius)
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .frame(height: 190)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .background(RoomGlow(room: room))
                         .onTapGesture(count: 2) {
                             if let channel = model.selectedChannel { model.activate(channel, programme: nil) }
