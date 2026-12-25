@@ -8,6 +8,9 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+- Fixed: a channel or movie paused before its first picture appeared could stay on "paused" after you pressed
+  play, and close by itself a few seconds later. It now goes on.
+
 ## 0.7.3 — 2026-12-21
 
 Watching uses less battery, multiview needs less than half the memory, and more than a dozen bugs are

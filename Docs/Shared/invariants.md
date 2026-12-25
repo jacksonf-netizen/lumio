@@ -62,7 +62,7 @@ Also: names, guide IDs, headers, versions, retry waits, zapping, the fallback la
 | Guides dropping halfway | `aCutOffGuideNeverLosesProgrammes` |
 | A guide-only failure shown as "Problem" | `refreshProblemsReadBackAsWritten` |
 | Links that aren't web links; odd user-agents; non-GitHub updates | `oddFieldsDontLoseChannels`, `headersNeverCarryControlCharacters`, `onlyGitHubsOwnPagesCountAsUpdates` |
-| Playback at awkward moments (0.7.2): paused through sleep, a closed tile left playing, one connection | ordinary tests: `PlaybackEdgeCaseTests` |
+| Playback at awkward moments (0.7.2): paused through sleep, a closed tile left playing, one connection, paused before the first picture | ordinary tests: `PlaybackEdgeCaseTests` |
 | Faster filter, year, guide ID and search index code giving other results | `theChannelFilterFindsWhatWasTyped`, `yearsAreReadAsThePatternDid`, `guideIDsNormaliseTheSameEitherWay`, `theCatalogIsAlwaysTheLastListSent` |
 
 Not properties, because there's no useful range of inputs or they need the real app, the network or

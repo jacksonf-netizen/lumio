@@ -114,14 +114,26 @@ struct HarnessIntegrationTests {
     }
 
     /// Pausing before the first picture, then playing, must end up playing (not stuck on "paused").
-    @Test func pausingWhileItOpensCanBeUndone() async throws {
-        let player = controller()
-        player.play(item(1, formats: [.ts]))
-        #expect(await waitFor(5) { player.engine != nil })
+    /// The picture can come within 50 ms when the harness is already sending the channel, so this pauses
+    /// the moment the engine has the stream, not at the next `waitFor` look.
+    @Test(arguments: [EngineKind.mpv, .avPlayer])
+    func pausingWhileItOpensCanBeUndone(engine: EngineKind) async throws {
+        var settings = PlaybackSettings()
+        settings.defaultEngine = engine
+        let player = controller(settings: settings)
+        player.play(item(1, formats: [engine == .mpv ? .ts : .m3u8]))
+        let deadline = Date().addingTimeInterval(5)
+        while player.engine == nil, Date() < deadline { await Task.yield() }
+        #expect(player.engine?.kind == engine)
+        #expect(player.phase == .connecting)
         player.pause()
+        #expect(await waitFor(1) { player.phase == .paused })
         try await Task.sleep(for: .seconds(3))
+        #expect(player.phase == .paused)
         player.resume()
         #expect(await waitFor(5) { player.phase == .playing })
+        // It's the same stream going on, not a new one after a timeout.
+        #expect(player.reconnectCount == 0)
         await player.stop()
         await player.shutdown()
     }

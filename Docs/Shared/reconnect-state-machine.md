@@ -43,7 +43,7 @@ login) stays on one that works: see "Server links" below.
 | `connecting` | Getting a slot / opening the first attempt | Spinner + title |
 | `playing` | Frames are being presented | Video |
 | `buffering` | Was playing, engine is refilling | Small "Buffering…" pill |
-| `paused` | User paused. If the stream breaks or the Mac sleeps meanwhile, it stays paused with the stream closed and the slot released | — |
+| `paused` | User paused, also before the first picture (see "Pausing while it opens"). If the stream breaks or the Mac sleeps meanwhile, it stays paused with the stream closed and the slot released | — |
 | `reconnecting(n)` | Recovering automatically | Small "Reconnecting…" pill over the last frame (never an error screen) |
 | `waitingForNetwork` | Offline; no attempts are spent | "Waiting for network…" pill |
 | `suspended` | Mac asleep; slot released | "Paused for sleep" |
@@ -115,6 +115,15 @@ Sampled every `watchdogInterval` (1 s) while playing and not paused. Progress me
 media position advanced, buffered seconds grew, or the engine's received-byte counter grew. No
 progress for `stallTimeout` seconds triggers a reconnect. Engines report their own errors as well;
 the watchdog catches the silent case where the socket stays open but no data arrives.
+
+### Pausing while it opens
+
+Engines can't be relied on to report a pause before the first picture: AVPlayer says nothing useful, and
+mpv reports the picture itself only once, also when it's paused. So from `load` until the first
+`.playing`, the controller sets the phase itself: `pause()` → `paused`, `resume()` → `connecting`. After
+that the engine's reports decide. An engine must report `.playing` when it's resumed and already has a
+picture. The open timeout keeps counting: left paused past it, the stream is closed and the slot
+released, and `resume()` opens it again. Resumed before it, a stream that never comes is retried as usual.
 
 ### Connection slots
 
