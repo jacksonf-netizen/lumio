@@ -168,14 +168,13 @@ private struct FavoriteButton: View {
         Button(action: action) {
             Image(systemName: isOn ? "star.fill" : "star")
                 .font(.body)
-                .foregroundStyle(isOn ? AnyShapeStyle(.yellow) : AnyShapeStyle(hovering ? .secondary : .tertiary))
+                .foregroundStyle(isOn ? AnyShapeStyle(Color.favorite) : AnyShapeStyle(hovering ? .primary : .secondary))
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(isOn ? "Remove from Favorites" : "Add to Favorites")
-        .accessibilityLabel(isOn ? "Remove from Favorites" : "Add to Favorites")
+        .named(isOn ? "Remove from Favorites" : "Add to Favorites")
     }
 }
 

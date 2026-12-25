@@ -193,7 +193,13 @@ final class RoomRowView: NSTableRowView {
 
     override func drawSelection(in dirtyRect: NSRect) {
         NSColor.labelColor.withAlphaComponent(0.13).setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 10, dy: 1), xRadius: 12, yRadius: 12).fill()
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 10, dy: 1), xRadius: 12, yRadius: 12)
+        shape.fill()
+        if effectiveAppearance.isHighContrast {
+            NSColor.labelColor.setStroke()
+            shape.lineWidth = 2
+            shape.stroke()
+        }
     }
 }
 
@@ -266,7 +272,7 @@ final class ChannelCellView: NSTableCellView {
             if marks.length > 0 { marks.append(NSAttributedString(string: "  ")) }
             marks.append(NSAttributedString(string: text, attributes: [.foregroundColor: color, .font: badges.font as Any]))
         }
-        if channel.isFavorite { add("★", color: .systemYellow) }
+        if channel.isFavorite { add("★", color: .favorite) }
         if channel.sourceProviders.count > 1 { add("\(channel.sourceProviders.count) sources") }
         if channel.isHidden { add("hidden") }
         badges.attributedStringValue = marks
@@ -283,6 +289,11 @@ final class ChannelCellView: NSTableCellView {
         nameCentered.isActive = !hasProgramme
         nameAtTop.isActive = hasProgramme
         logo.configure(name: channel.name, url: channel.logoURL)
+        // (VoiceOver would read the star as "black star".)
+        badges.setAccessibilityLabel([channel.isFavorite ? "Favorite" : nil,
+                                      channel.sourceProviders.count > 1 ? "\(channel.sourceProviders.count) sources" : nil,
+                                      channel.isHidden ? "Hidden" : nil].compactMap { $0 }.formatted(.list(type: .and, width: .narrow)))
+        badges.setAccessibilityElement(marks.length > 0)
     }
 }
 

@@ -30,9 +30,11 @@ public enum PlaybackEngines {
 /// Shows whichever engine a PlaybackController is currently using.
 public struct VideoSurface: NSViewRepresentable {
     private let engine: (any PlaybackEngine)?
+    private let cornerRadius: CGFloat
 
-    public init(engine: (any PlaybackEngine)?) {
+    public init(engine: (any PlaybackEngine)?, cornerRadius: CGFloat = 0) {
         self.engine = engine
+        self.cornerRadius = cornerRadius
     }
 
     public func makeNSView(context: Context) -> VideoContainerView {
@@ -41,6 +43,7 @@ public struct VideoSurface: NSViewRepresentable {
 
     public func updateNSView(_ view: VideoContainerView, context: Context) {
         view.show((engine as? VideoSurfaceProviding)?.videoView)
+        view.round(cornerRadius)
     }
 }
 
@@ -67,6 +70,13 @@ public final class VideoContainerView: NSView {
         view.frame = bounds
         view.autoresizingMask = [.width, .height]
         addSubview(view)
+    }
+
+    func round(_ radius: CGFloat) {
+        guard let layer, layer.cornerRadius != radius else { return }
+        layer.cornerRadius = radius
+        layer.cornerCurve = .continuous
+        layer.masksToBounds = radius > 0
     }
 
     // Let clicks and keys go to SwiftUI overlays above.

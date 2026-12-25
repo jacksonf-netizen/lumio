@@ -446,7 +446,7 @@ struct PosterCard: View {
                 HStack(spacing: 6) {
                     if let year = item.year { Text(String(year)) }
                     if let rating = item.rating { Label(String(format: "%.1f", rating), systemImage: "star.fill") }
-                    if item.isFavorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                    if item.isFavorite { Image(systemName: "star.fill").foregroundStyle(Color.favorite).accessibilityLabel("Favorite") }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)

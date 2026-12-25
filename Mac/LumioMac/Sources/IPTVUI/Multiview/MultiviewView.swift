@@ -83,6 +83,7 @@ struct MultiviewScreen: View {
         HStack(spacing: 2) {
             Button { state.exitMultiview() } label: { Image(systemName: "chevron.backward") }
                 .help("Back to the player, on the tile you're hearing (Esc)")
+                .accessibilityLabel("Back to the Player")
             ControlSeparator()
             Text("Multiview")
                 .font(.callout.weight(.semibold))
@@ -90,9 +91,9 @@ struct MultiviewScreen: View {
                 .padding(.horizontal, 8)
             Spacer(minLength: 16)
             Picker("Layout", selection: $model.layout) {
-                Image(systemName: "rectangle.split.2x1").tag(2)
-                Image(systemName: "rectangle.split.3x1").tag(3)
-                Image(systemName: "square.grid.2x2").tag(4)
+                Image(systemName: "rectangle.split.2x1").accessibilityLabel("2 tiles").tag(2)
+                Image(systemName: "rectangle.split.3x1").accessibilityLabel("3 tiles").tag(3)
+                Image(systemName: "square.grid.2x2").accessibilityLabel("4 tiles").tag(4)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -102,9 +103,10 @@ struct MultiviewScreen: View {
             Button { NSApp.keyWindow?.toggleFullScreen(nil) } label: {
                 Image(systemName: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
             }
-            .help(isFullScreen ? "Exit Full Screen (F)" : "Full Screen (F)")
+            .named(isFullScreen ? "Exit Full Screen" : "Full Screen", key: "F")
             Button { state.closeMultiview() } label: { Image(systemName: "xmark") }
                 .help("Close Multiview and stop all tiles")
+                .accessibilityLabel("Close Multiview")
         }
         .buttonStyle(PlayerControlStyle())
         .padding(.horizontal, 10)
@@ -186,12 +188,20 @@ private struct TileView: View {
     var body: some View {
         ZStack {
             if tile.channel != nil {
-                PlayerView(controller: tile.controller, compact: true)
+                PlayerView(controller: tile.controller, compact: true, cornerRadius: 8)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
                         if let channel = tile.channel { state.watchFromMultiview(channel) }
                     }
                     .onTapGesture { model.focusAudio(tile.index) }
+                    // The buttons over a tile only show under the pointer, so they're here as well.
+                    .contextMenu { actions }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(tile.channel?.name ?? "")
+                    .accessibilityValue(isAudio ? "Playing this tile's sound" : "Silent")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { model.focusAudio(tile.index) }
+                    .accessibilityActions { actions }
             } else {
                 Button(action: pick) {
                     VStack(spacing: 10) {
@@ -223,10 +233,10 @@ private struct TileView: View {
                         Spacer()
                         Button(action: pick) { Image(systemName: "arrow.left.arrow.right") }
                             .buttonStyle(PlayerControlStyle(size: 26))
-                            .help("Change channel")
+                            .named("Change Channel…")
                         Button { model.clearTile(tile.index) } label: { Image(systemName: "xmark") }
                             .buttonStyle(PlayerControlStyle(size: 26))
-                            .help("Close tile")
+                            .named("Close Tile")
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
@@ -246,6 +256,15 @@ private struct TileView: View {
         .onHover { hovering = $0 }
         .animation(.easeInOut(duration: 0.18), value: showsHeader)
         .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        Button("Listen to This Tile") { model.focusAudio(tile.index) }
+        Button("Watch in the Player") { if let channel = tile.channel { state.watchFromMultiview(channel) } }
+        Divider()
+        Button("Change Channel…", action: pick)
+        Button("Close Tile") { model.clearTile(tile.index) }
     }
 
     private var providerMenu: some View {
@@ -274,6 +293,7 @@ private struct TileView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Provider for this tile")
+        .accessibilityLabel("Provider: \(name)")
     }
 }
 

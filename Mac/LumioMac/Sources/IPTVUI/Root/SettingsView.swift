@@ -38,7 +38,8 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .padding()
-        .navigationTitle("Settings")
+        // The window is named after the pane, as in the system's own settings.
+        .navigationTitle("Settings: \(selection.wrappedValue.capitalized)")
     }
 }
 
@@ -372,7 +373,7 @@ private struct RegionRow: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                         if !origin.isEmpty {
-                            Text(origin).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                            Text(origin).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     Spacer(minLength: 0)
@@ -402,7 +403,7 @@ private struct RegionRow: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Merge or split this region")
+                .named("Merge or Split This Region")
             }
             Toggle("Show \(region.name)", isOn: Binding(get: { !region.isHidden }, set: { setShown($0) }))
                 .toggleStyle(.switch)
@@ -431,7 +432,7 @@ private struct RegionCategoryList: View {
                         HStack(spacing: 6) {
                             Text(category.name).lineLimit(1)
                             if showProvider {
-                                Text(category.providerName).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                                Text(category.providerName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
                     }

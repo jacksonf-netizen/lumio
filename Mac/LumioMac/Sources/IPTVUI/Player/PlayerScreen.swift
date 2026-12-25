@@ -23,6 +23,7 @@ public struct PlayerScreen: View {
     @State private var isFullScreen = false
     @FocusState private var focused: Bool
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(state: AppState, standalone: Bool = false) {
         self.state = state
@@ -95,7 +96,7 @@ public struct PlayerScreen: View {
                         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1)))
                         .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
                         .padding(20)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 } else if controlsVisible {
                     ControlsBar(state: state, controller: controller, isFullScreen: isFullScreen, close: close,
                                 toggleFullScreen: toggleFullScreen, openMultiview: openMultiview, seek: seek(by:))
@@ -366,6 +367,8 @@ struct VODScrubber: View {
                 }
                     .controlSize(.small)
                     .tint(.white)
+                    .accessibilityLabel("Position")
+                    .accessibilityValue("\(Self.format(position)) of \(Self.format(duration))")
                 Text("-" + Self.format(max(0, duration - position))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
@@ -400,19 +403,19 @@ struct ControlsBar: View {
             }
             HStack(spacing: 2) {
                 Button(action: close) { Image(systemName: "xmark") }
-                    .help("Close Player (Esc)")
+                    .named("Close Player", key: "Esc")
                 ControlSeparator()
                 if isLive {
                     Button { state.zap(by: -1) } label: { Image(systemName: "chevron.up") }
-                        .help("Previous Channel (↑)")
+                        .named("Previous Channel", key: "↑")
                     Button { state.zap(by: 1) } label: { Image(systemName: "chevron.down") }
-                        .help("Next Channel (↓)")
+                        .named("Next Channel", key: "↓")
                     Button { state.lastChannel() } label: { Image(systemName: "arrow.uturn.backward") }
-                        .help("Last Channel (⌫ or L)")
+                        .named("Last Channel", key: "⌫ or L")
                         .disabled(state.previousChannel == nil)
                 } else {
                     Button { seek(-10) } label: { Image(systemName: "gobackward.10") }
-                        .help("Back 10 Seconds (←)")
+                        .named("Back 10 Seconds", key: "←")
                 }
                 Button {
                     if isPaused { controller.resume() } else { controller.pause() }
@@ -421,35 +424,35 @@ struct ControlsBar: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(PlayerControlStyle(size: 40))
-                .help(isPaused ? "Play (Space)" : "Pause (Space)")
+                .named(isPaused ? "Play" : "Pause", key: "Space")
                 if isLive {
                     LiveBadge(isPaused: isPaused).padding(.leading, 6)
                 } else {
                     Button { seek(30) } label: { Image(systemName: "goforward.30") }
-                        .help("Forward 30 Seconds (→)")
+                        .named("Forward 30 Seconds", key: "→")
                 }
                 Spacer(minLength: 16)
                 Button { state.showDiagnostics.toggle() } label: {
                     Image(systemName: state.showDiagnostics ? "info.circle.fill" : "info.circle")
                 }
-                .help(state.showDiagnostics ? "Hide Stream Info (D)" : "Stream Info (D)")
+                .named(state.showDiagnostics ? "Hide Stream Info" : "Stream Info", key: "D")
                 TracksMenu(controller: controller)
                 VolumeControl(controller: controller)
                 ControlSeparator()
                 if isLive {
                     Button { state.showGuideOverlay = true } label: { Image(systemName: "calendar.day.timeline.left") }
-                        .help("Guide (G)")
+                        .named("Guide", key: "G")
                     Button(action: openMultiview) { Image(systemName: "square.grid.2x2") }
-                        .help("Multiview (M)")
+                        .named("Multiview", key: "M")
                 }
                 if let pip = controller.engine as? PictureInPictureCapable, pip.canPictureInPicture {
                     Button { pip.togglePictureInPicture() } label: { Image(systemName: "pip.enter") }
-                        .help("Picture in Picture")
+                        .named("Picture in Picture")
                 }
                 Button(action: toggleFullScreen) {
                     Image(systemName: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                 }
-                .help(isFullScreen ? "Exit Full Screen (F)" : "Full Screen (F)")
+                .named(isFullScreen ? "Exit Full Screen" : "Full Screen", key: "F")
             }
         }
         .buttonStyle(PlayerControlStyle())
@@ -523,12 +526,13 @@ private struct VolumeControl: View {
             Button { controller.isMuted.toggle() } label: {
                 Image(systemName: icon).contentTransition(.symbolEffect(.replace))
             }
-            .help(controller.isMuted ? "Unmute" : "Mute")
+            .named(controller.isMuted ? "Unmute" : "Mute")
             Slider(value: Binding(get: { controller.isMuted ? 0 : controller.volume },
                                   set: { controller.volume = $0; if $0 > 0 { controller.isMuted = false } }),
                    in: 0...1)
                 .controlSize(.mini)
                 .tint(.white)
+                .accessibilityLabel("Volume")
                 .frame(width: 80)
                 .padding(.trailing, 4)
         }
@@ -572,6 +576,6 @@ struct TracksMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(audio.count < 2 && subtitles.isEmpty)
-        .help("Audio and subtitles")
+        .named("Audio and Subtitles")
     }
 }

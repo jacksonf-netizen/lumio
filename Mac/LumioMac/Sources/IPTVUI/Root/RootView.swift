@@ -48,6 +48,14 @@ public struct RootView: View {
     }
 
     public var body: some View {
+        #if DEBUG
+        window.highContrastIfTesting()
+        #else
+        window
+        #endif
+    }
+
+    private var window: some View {
         ZStack {
             RoomBackground(room: state.room)
                 .background {
@@ -94,6 +102,8 @@ public struct RootView: View {
                 Log.app.info("First window content after \(RootView.firstAppearance ?? 0, format: .fixed(precision: 3)) s")
             }
         }
+        // Edit → Find… uses the sidebar's search box, so it opens the sidebar.
+        .onChange(of: state.findRequests) { if columns == .detailOnly { columns = .all } }
         .onChange(of: state.section) { old, new in
             // The search box is in view on every page; only on Search should it hold a search.
             if old == .search { state.searchText = "" }

@@ -163,6 +163,7 @@ real ones (`-databaseName NAME` → `dev-NAME.sqlite`):
 | `-databaseName dev -harness http://127.0.0.1:8098` | Opens with the harness added, to try things by hand |
 | `-databaseName smoke -smokeTest http://127.0.0.1:8098 -smokeTestB http://127.0.0.1:8099 -smokeTestMoved http://127.0.0.1:8097` | End-to-end run of every section (two providers, plus a renumbered one), logging `SMOKE …` lines; any `FAIL` is a problem. Saves screenshots to the container's tmp folder. |
 | `-databaseName layout -layoutTest http://127.0.0.1:8098` | Every section at three window sizes; prints `OVERFLOW` for anything past the edge |
+| `-databaseName menus -menuTest YES` | Only the smoke test's menu bar part: shortcuts, ⌘F, the Guide and Player windows. No harness needed |
 | `-databaseName probe -playProbe http://127.0.0.1:8098 -probeChannel 2 -probeSeconds 30` | Plays one channel and logs buffer, drops and decoder every 2 s |
 | `-databaseName soak -smokeTest http://127.0.0.1:8097 -soakMinutes 240 -soakTiles 4` | Long playback run for memory checks. Its window opens behind others, so its `drops` count means nothing unless you bring it to the front |
 | `-databaseName perf -perfTest YES` | Guide drawing timings |
@@ -183,7 +184,8 @@ which Terminal can't read once Lumio is certificate-signed; `-snapshotStdout YES
 each one as a `SNAPSHOT-PNG name base64` line. With it, `-windowWidth 1200 -windowHeight 750` sets the
 size, `-selectRow 3` selects a Live TV channel, `-scrollTo 300` scrolls the page, `-guideOverlay YES`
 plays the channel with the guide over it, `-visit "630,520 channel:3 star:3 find:golden settings"`
-clicks, picks or stars a channel, searches or opens a section, with a picture after each, and `-NSRequiresAquaSystemAppearance YES` shows light mode.
+clicks, picks or stars a channel, searches or opens a section, with a picture after each, `-NSRequiresAquaSystemAppearance YES`
+shows light mode, and `-highContrast YES` the look with the Mac's Increase Contrast on.
 
 ## The look
 
@@ -201,6 +203,20 @@ and its tests check that text stays readable in any color, light or dark. So:
   `.roomQuiet`.
 - Scrolling pages need `.fadesUnderToolbar()`, as the toolbar has no background.
 - Guide colors come from `GuideGenre`: the guide's category, else the channel's name, else the group's.
+
+Within that look, Lumio follows Apple's Human Interface Guidelines
+([why, and where it doesn't](../decisions.md#the-product)):
+
+- A button that's only a picture gets `.named("Close Tile")`: its tooltip and what VoiceOver says. Use a
+  `Button`, not `onTapGesture`, or the keyboard can't reach it.
+- What's in the toolbar or the player is also in the menu bar (`Root/Windows.swift`), dimmed when it can't be used
+  rather than missing. Don't use a shortcut macOS has already (⌥⌘D, ⌥⌘M). The smoke test checks for that and
+  for doubles.
+- Soft shapes get `.outlined(shape)`, which draws an edge with Increase Contrast. In AppKit drawing, ask
+  `effectiveAppearance.isHighContrast`.
+- Color never says something alone, and orange, red and green go on icons, not on words (`ProblemLabel`). The
+  star is `Color.favorite`: plain yellow can't be seen on a pale room.
+- Things that slide only fade with Reduce Motion.
 
 Also: `IPTV_TRACE_LAUNCH=1 IPTV_DEV_DATABASE=launch IPTV_DEV_SEED=1 "<app>/Contents/MacOS/Lumio"`
 prints launch timings (any build; a throwaway library with 300 synthetic channels), and
