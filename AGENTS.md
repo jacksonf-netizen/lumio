@@ -200,7 +200,7 @@ Mac (Xcode, the signing keys). Without it you can still edit, run the core's tes
 
 ## Where things stand
 
-- Version in the code: **0.7.3**. What's published is on the
+- Version in the code: **0.8.0**. What's published is on the
   [releases page](https://github.com/jacksonf-netizen/lumio/releases); what's new is in the
   [changelog](CHANGELOG.md).
 - In the core with no Mac screen yet: guide links (`GuideLinkStore`) and `ShortGuideFiller`, which
