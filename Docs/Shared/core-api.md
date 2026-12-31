@@ -102,7 +102,7 @@ Source: `Shared/LumioCore/Sources/IPTVCore/`.
 | `VODCatalog` | Categories, items (search, recent, keys), `recentlyWatched` (one entry per series), Continue Watching, seasons, episodes, progress, `nextEpisode`. |
 | `VODProgressTracker` (main actor) | Saves the position of a movie or episode as it plays. |
 | `SearchRepository` | FTS5 prefix search over channels (including custom names), upcoming programmes, movies and series. `SearchResults.grouped(by:)` splits results by provider in priority order. |
-| `BackupService` | `export()` / `importBackup(_:)`: versioned JSON, no credentials, providers matched by server URL. |
+| `BackupService` | `export()` / `importBackup(_:)`: versioned JSON, no credentials, providers matched one to one by server URL, those with the same name first. |
 
 ## Look
 

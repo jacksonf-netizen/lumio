@@ -118,7 +118,11 @@ public final class MacSystemEvents: SystemEventSource, @unchecked Sendable {
         continuation.onTermination = { [weak self] _ in
             self?.lock.withLock { _ = self?.continuations.removeValue(forKey: id) }
         }
-        lock.withLock { continuations[id] = continuation }
+        lock.withLock {
+            continuations[id] = continuation
+            // A player made while offline has to know. Said under the lock, so a change can't come before it.
+            if let lastAvailable { continuation.yield(.network(available: lastAvailable)) }
+        }
         return stream
     }
 

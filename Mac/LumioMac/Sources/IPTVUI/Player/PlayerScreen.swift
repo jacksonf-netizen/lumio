@@ -130,6 +130,16 @@ public struct PlayerScreen: View {
             showControls()
             MediaKeys.shared.attach(state)
         }
+        .onDisappear {
+            bannerTask?.cancel()
+            bannerTask = nil
+            controlsTask?.cancel()
+            controlsTask = nil
+            numberTask?.cancel()
+            numberTask = nil
+            numberEntry = ""
+            NSCursor.unhide()
+        }
         .onChange(of: state.channelChangeCount) { showBanner() }
         .onContinuousHover { phase in
             if case .active = phase { showControls() }

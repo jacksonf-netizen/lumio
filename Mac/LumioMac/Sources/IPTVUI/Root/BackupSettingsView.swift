@@ -44,11 +44,19 @@ struct BackupSettingsSection: View {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 do {
-                    let summary = try await BackupService(database: state.environment.database).importBackup(Data(contentsOf: url))
-                    _ = try? state.environment.logicalChannels.rebuild()
+                    let data = try await Task.detached(priority: .userInitiated) {
+                        try Data(contentsOf: url)
+                    }.value
+                    let summary = try await BackupService(database: state.environment.database).importBackup(data)
+                    let logical = state.environment.logicalChannels
+                    await Task.detached(priority: .userInitiated) {
+                        _ = try? logical.rebuild()
+                    }.value
                     state.hub.reloadSettings()
                     state.loadHiddenSections()
-                    var text = "Imported \(summary.imported) items for \(summary.matchedProviders.joined(separator: ", "))."
+                    var text = summary.matchedProviders.isEmpty
+                        ? "Imported \(summary.imported) items."
+                        : "Imported \(summary.imported) items for \(summary.matchedProviders.joined(separator: ", "))."
                     if !summary.unmatchedProviders.isEmpty {
                         text += " Skipped providers not set up here: \(summary.unmatchedProviders.joined(separator: ", "))."
                     }

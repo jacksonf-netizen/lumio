@@ -61,6 +61,7 @@ final class ProvidersViewModel {
     @ObservationIgnored private var asked: Set<ProviderID> = []
     @ObservationIgnored private var reports: [SyncReport] = []
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private var countsTask: Task<Void, Never>?
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -158,9 +159,17 @@ final class ProvidersViewModel {
     }
 
     private func reloadStatus() {
-        for provider in providers {
-            let counts = (try? environment.catalog.counts(providerID: provider.id)) ?? CatalogCounts()
-            status[provider.id, default: ProviderStatus()].counts = counts
+        let ids = providers.map(\.id)
+        let catalog = environment.catalog
+        countsTask?.cancel()
+        countsTask = Task { [weak self] in
+            let fetched = await Task.detached(priority: .utility) {
+                Dictionary(uniqueKeysWithValues: ids.map { ($0, (try? catalog.counts(providerID: $0)) ?? CatalogCounts()) })
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            for (id, counts) in fetched {
+                self.status[id, default: ProviderStatus()].counts = counts
+            }
         }
         Task { await reloadUsage() }
     }

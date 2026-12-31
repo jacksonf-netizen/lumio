@@ -44,6 +44,8 @@ it's proved. *Random* means nothing was found in the inputs tried: strong eviden
 | A film that drops, or is interrupted by sleep, goes on where it was | Random | Yes: it went back to where you'd opened it |
 | Typed text is searched for as it is | Random | Yes: `%` and `_` in the Movies search matched anything |
 | Restoring your own backup changes nothing | Random | No |
+| Two accounts on one server stay two when a backup is restored, and go to the ones with their names | Examples | Yes: both went to one |
+| Channels stored by a refresh that's then stopped are still merged | Example | No |
 | Edits and refreshes never undo each other; only two empty lists in a row empty the catalog | Random | No |
 | A full check picks the first server link that works; being offline marks none | Random | No |
 

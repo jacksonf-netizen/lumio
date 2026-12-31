@@ -29,6 +29,7 @@ public final class UpdateController {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let publicKey: String
     @ObservationIgnored private var download: UpdateDownload?
+    @ObservationIgnored private var installTask: Task<Void, Never>?
     @ObservationIgnored private var progressWindow: NSWindow?
     @ObservationIgnored private var relaunchFailed = false
     private enum Key {
@@ -163,12 +164,14 @@ public final class UpdateController {
         let version = update.version.description
         phase = .downloading(version: version, received: 0, total: 0)
         showProgressWindow()
-        Task {
+        installTask = Task {
+            defer { installTask = nil }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LumioUpdate-\(UUID().uuidString)", isDirectory: true)
             defer { try? FileManager.default.removeItem(at: folder) }
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let signature = try await Self.fetchSignature(signatureURL)
+                try Task.checkCancellation()
                 let download = UpdateDownload(limit: Self.maxArchiveBytes) { received, total in
                     Task { @MainActor in
                         guard case .downloading = self.phase else { return }
@@ -178,6 +181,7 @@ public final class UpdateController {
                 self.download = download
                 let archive = try await download.fetch(archiveURL, to: folder.appendingPathComponent("Lumio-\(version).zip"))
                 self.download = nil
+                try Task.checkCancellation()
                 // Checked here for a quick, clear answer; the installer checks again on its own.
                 try UpdateSignature.verify(fileAt: archive, signature: signature, publicKey: publicKey)
                 phase = .installing(version: version)
@@ -188,7 +192,7 @@ public final class UpdateController {
                 download = nil
                 closeProgressWindow()
                 phase = nil
-                if (error as? URLError)?.code == .cancelled { return }
+                if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
                 Log.app.error("Update failed: \(error.localizedDescription, privacy: .public)")
                 let alert = NSAlert()
                 alert.messageText = "Couldn't Install the Update"
@@ -202,6 +206,7 @@ public final class UpdateController {
 
     /// Stops a download in progress.
     public func cancelInstall() {
+        installTask?.cancel()
         download?.cancel()
     }
 

@@ -101,9 +101,15 @@ extension KeyedDecodingContainer {
 
     func lossyURL(_ key: Key) -> URL? {
         guard let string = lossyNonEmptyString(key) else { return nil }
-        if let url = URL(string: string), url.isWebURL { return url }
+        return Self.lossyWebURL(from: string)
+    }
+
+    static func lossyWebURL(from string: String) -> URL? {
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.lowercased() != "null" else { return nil }
+        if let url = URL(string: trimmed), url.isWebURL { return url }
         // Spaces and other unescaped characters are common in logo URLs.
-        if let escaped = string.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed),
+        if let escaped = trimmed.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed),
            let url = URL(string: escaped), url.isWebURL {
             return url
         }

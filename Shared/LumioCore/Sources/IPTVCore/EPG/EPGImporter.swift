@@ -72,7 +72,7 @@ public struct EPGImporter: Sendable {
         let importStamp = clock.now()
         let range = window.range(around: importStamp)
 
-        let staged = try XMLTVStaging.stage(file)
+        let staged = try XMLTVStaging.stage(file, shouldContinue: { !cancel.isCancelled })
         defer { try? FileManager.default.removeItem(at: staged) }
         if cancel.isCancelled { throw CancellationError() }
 
@@ -363,7 +363,7 @@ extension EPGImporter {
 
         for file in files {
             if cancel.isCancelled { throw CancellationError() }
-            let staged = try XMLTVStaging.stage(file)
+            let staged = try XMLTVStaging.stage(file, shouldContinue: { !cancel.isCancelled })
             defer { try? FileManager.default.removeItem(at: staged) }
             // XMLTV lists its channels before its programmes: they're matched once, at the first programme.
             var channels: [XMLTVChannel] = []

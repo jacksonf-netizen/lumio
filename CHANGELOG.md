@@ -10,6 +10,18 @@ offers the update. The list below it appears on the release page.
 
 - Fixed: going in or out of full screen, or resizing the window, froze a live channel for up to a few seconds and
   then sped it up to catch up. The picture now keeps moving.
+- Fixed: restoring a backup with two accounts on the same server could put one account's favorites and settings on
+  the other.
+- Fixed: a multiview tile opened while the Mac was offline gave up instead of waiting for the network.
+- Fixed: switching channels quickly or stopping, just as a stream failed, could contact the provider once more than
+  needed, which matters when it allows a single connection.
+- Fixed: a refresh that was stopped or replaced by a newer one was saved as a provider error.
+- Fixed: Search showed programmes from providers you've turned off, and `%` and `_` matched anything in the names
+  you've given channels.
+- Fixed: Cancel did nothing in the first moment of an update, and a channel number typed just before closing the
+  player still changed the channel.
+- Movie and series backdrops load when their address has a space in it, and only web addresses are used.
+- Restoring a backup and counting what a provider has no longer hold up the window.
 
 ## 0.8.0 — 2026-12-25
 

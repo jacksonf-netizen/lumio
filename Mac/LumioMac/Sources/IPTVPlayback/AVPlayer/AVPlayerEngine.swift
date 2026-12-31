@@ -44,9 +44,13 @@ public final class AVPlayerEngine: PlaybackEngine, VideoSurfaceProviding, Pictur
         // The app decides when the screen stays on (ScreenKeeper): the preview shouldn't do that.
         player.preventsDisplaySleepDuringVideoPlayback = false
 
-        observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
-            let status = player.timeControlStatus
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.timeControlChanged(status) } }
+        observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.timeControlChanged(self.player.timeControlStatus)
+                }
+            }
         })
     }
 
