@@ -25,7 +25,8 @@ enum XMLTVStaging {
     static let maxStagedBytes: Int64 = 6 << 30
 
     /// Writes a clean, uncompressed copy of `source` to a new temp file and returns its URL.
-    static func stage(_ source: URL, chunkSize: Int = 1 << 20, limit: Int64 = maxStagedBytes) throws -> URL {
+    static func stage(_ source: URL, chunkSize: Int = 1 << 20, limit: Int64 = maxStagedBytes,
+                      shouldContinue: () -> Bool = { true }) throws -> URL {
         // gzopen reads gzip transparently and plain files as-is.
         guard let gz = gzopen(source.path, "rb") else { throw StagingError.cannotOpen(source.lastPathComponent) }
         defer { gzclose(gz) }
@@ -36,13 +37,18 @@ enum XMLTVStaging {
         guard FileManager.default.createFile(atPath: output.path, contents: nil),
               let handle = try? FileHandle(forWritingTo: output)
         else { throw StagingError.cannotOpen("temp file") }
-        defer { try? handle.close() }
+        var succeeded = false
+        defer {
+            try? handle.close()
+            if !succeeded { try? FileManager.default.removeItem(at: output) }
+        }
 
         var sanitizer = XMLSanitizer()
         var buffer = [UInt8](repeating: 0, count: chunkSize)
         var written: Int64 = 0
         while true {
             try Task.checkCancellation()
+            if !shouldContinue() { throw CancellationError() }
             if written >= limit {
                 Log.epg.error("Guide is larger than \(limit >> 20) MB uncompressed; importing the first part only")
                 break
@@ -64,6 +70,7 @@ enum XMLTVStaging {
             written += Int64(cleaned.count)
         }
         try handle.write(contentsOf: sanitizer.finish())
+        succeeded = true
         return output
     }
 }

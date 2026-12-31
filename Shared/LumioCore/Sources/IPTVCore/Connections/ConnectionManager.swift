@@ -74,7 +74,7 @@ public actor ConnectionManager {
 
     private var limits: [ProviderID: Int] = [:]
     private var held: [ProviderID: [Held]] = [:]
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
 
     /// Used when a provider hasn't reported `max_connections` yet.
     public let defaultLimit: Int
@@ -178,13 +178,30 @@ public actor ConnectionManager {
 
     public var totalInUse: Int { held.values.reduce(0) { $0 + $1.count } }
 
-    /// Suspends until the next change in usage. For UI that shows live connection counts.
+    /// Suspends until the next change in usage, or until the calling task is cancelled.
+    /// For UI that shows live connection counts.
     public func waitForChange() async {
-        await withCheckedContinuation { waiters.append($0) }
+        if Task.isCancelled { return }
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume()
+                } else {
+                    waiters[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        waiters.removeValue(forKey: id)?.resume()
     }
 
     private func notifyChange() {
-        let pending = waiters
+        let pending = waiters.values
         waiters.removeAll()
         pending.forEach { $0.resume() }
     }

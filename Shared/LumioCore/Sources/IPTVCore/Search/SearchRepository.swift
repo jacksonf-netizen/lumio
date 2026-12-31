@@ -76,9 +76,13 @@ public struct SearchRepository: Sendable {
                 ORDER BY bm25(channelFTS), p.priority
                 LIMIT ?
                 """, arguments: [pattern, limit * 3])
+            let escaped = text.trimmingCharacters(in: .whitespaces)
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "%", with: "\\%")
+                .replacingOccurrences(of: "_", with: "\\_")
             let renamed = try String.fetchAll(db, sql: """
-                SELECT m.logicalChannelID FROM channelOverride c \(logicalID) WHERE c.customName LIKE ? LIMIT ?
-                """, arguments: ["%\(text.trimmingCharacters(in: .whitespaces))%", limit])
+                SELECT m.logicalChannelID FROM channelOverride c \(logicalID) WHERE c.customName LIKE ? ESCAPE '\\' LIMIT ?
+                """, arguments: ["%\(escaped)%", limit])
             return (renamed + found).uniqued()
         }
         let channels = try await live.items(logicalIDs: channelIDs)
@@ -91,6 +95,7 @@ public struct SearchRepository: Sendable {
             try Programme.fetchAll(db, sql: """
                 SELECT programme.* FROM programme
                 JOIN programmeFTS ON programmeFTS.rowid = programme.id
+                JOIN provider p ON p.id = programme.providerID AND p.isEnabled
                 WHERE programmeFTS MATCH ? AND programme.stop > ?
                 ORDER BY programme.start
                 LIMIT ?

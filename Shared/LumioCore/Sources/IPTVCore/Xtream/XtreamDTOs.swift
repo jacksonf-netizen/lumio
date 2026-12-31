@@ -267,7 +267,7 @@ struct XtreamVODInfo: Decodable {
             director = c.lossyNonEmptyString(.director)
             image = c.lossyURL(.movieImage) ?? c.lossyURL(.coverBig)
             // backdrop_path is usually an array of URLs, sometimes a single string.
-            backdrop = c.lossyStringArray(.backdropPath).first.flatMap(URL.init(string:))
+            backdrop = c.lossyStringArray(.backdropPath).compactMap(KeyedDecodingContainer<CodingKeys>.lossyWebURL(from:)).first
         }
     }
 
@@ -452,7 +452,7 @@ struct XtreamSeriesInfoDetails: Decodable {
         cast = c.lossyNonEmptyString(.cast)
         rating = c.lossyDouble(.rating).flatMap { $0 > 0 ? $0 : nil }
         releaseDate = c.lossyNonEmptyString(.releaseDate) ?? c.lossyNonEmptyString(.releaseDateSnake)
-        backdrop = c.lossyStringArray(.backdropPath).first.flatMap(URL.init(string:))
+        backdrop = c.lossyStringArray(.backdropPath).compactMap(KeyedDecodingContainer<CodingKeys>.lossyWebURL(from:)).first
     }
 }
 

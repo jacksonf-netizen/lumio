@@ -115,12 +115,21 @@ public struct BackupService: Sendable {
             func urls(of provider: Provider) -> Set<URL> {
                 Set(currentLinks.filter { $0.providerID == provider.id }.map(\.url) + [provider.serverURL])
             }
+            // The same account here has any of the backup's links (the one in use may have moved). Each account
+            // here stands for one in the backup, and the ones with the same name are paired first: several
+            // accounts can be on one server.
+            var pairs: [ProviderID: Provider] = [:]
+            for sameName in [true, false] {
+                for info in backup.providers where pairs[info.id] == nil {
+                    let backupURLs = Set((info.serverURLs ?? []) + [info.serverURL])
+                    pairs[info.id] = current.first { provider in
+                        !pairs.values.contains { $0.id == provider.id } && (!sameName || provider.name == info.name)
+                            && !urls(of: provider).isDisjoint(with: backupURLs)
+                    }
+                }
+            }
             for info in backup.providers {
-                // The same account here has any of the backup's links (the one in use may have moved).
-                let backupURLs = Set((info.serverURLs ?? []) + [info.serverURL])
-                let sharesLink = { (provider: Provider) in !urls(of: provider).isDisjoint(with: backupURLs) }
-                if var match = current.first(where: { sharesLink($0) && $0.name == info.name })
-                    ?? current.first(where: sharesLink) {
+                if var match = pairs[info.id] {
                     map[info.id] = match.id
                     summary.matchedProviders.append(info.name)
                     match.priority = info.priority
@@ -167,7 +176,13 @@ public struct BackupService: Sendable {
                 guard let guide = map[override.epgProviderID] else { summary.skipped += 1; continue }
                 override.epgProviderID = guide
                 // Logical ids embed provider ids only for unmatched ("solo") channels.
-                for (old, new) in map { override.logicalChannelID = override.logicalChannelID.replacingOccurrences(of: old.rawValue, with: new.rawValue) }
+                for (old, new) in map {
+                    let prefix = "solo:\(old.rawValue):"
+                    if override.logicalChannelID.hasPrefix(prefix) {
+                        override.logicalChannelID = "solo:\(new.rawValue):" + override.logicalChannelID.dropFirst(prefix.count)
+                        break
+                    }
+                }
                 try override.upsert(db)
                 summary.imported += 1
             }

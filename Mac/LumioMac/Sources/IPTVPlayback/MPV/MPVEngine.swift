@@ -24,8 +24,8 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
     /// mpv has a picture for the current load, whether it's playing or paused.
     private var gotFirstFrame = false
     private var isPaused = false
-    /// The request for the current load, for probing the HTTP status after a failure.
-    private var currentRequest: EngineRequest?
+    /// The request for each active load, for probing the HTTP status after a failure.
+    private var requestForLoad: [Int: EngineRequest] = [:]
     private var lastErrorLine: String?
     /// Logins to mask in mpv's log lines, which quote addresses: of everything loaded so far, as lines
     /// about the last stream may still come.
@@ -143,7 +143,7 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
         nextLoadID += 1
         let id = nextLoadID
         gotFirstFrame = false
-        currentRequest = request
+        requestForLoad[id] = request
         redaction += request.secrets.filter { !redaction.contains($0) }
         lastErrorLine = nil
         bytesReceived = 0
@@ -193,6 +193,8 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
         // A load counts from the start, also before mpv has reported opening it: otherwise that stream
         // would go on playing, unseen.
         guard !isShutDown, currentEntry != nil || !loadForEntry.isEmpty else { return }
+        nextLoadID += 1
+        requestForLoad.removeAll()
         let id = UUID()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             stopWaiters[id] = continuation
@@ -290,6 +292,7 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
     public func shutdown() {
         guard !isShutDown else { return }
         isShutDown = true
+        requestForLoad.removeAll()
         stopWaiters.values.forEach { $0.resume() }
         stopWaiters.removeAll()
         pump.shutdown()
@@ -323,20 +326,21 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
 
         case .endFile(let entry, let reason, let error):
             let loadID = loadForEntry.removeValue(forKey: entry)
+            let request = loadID.flatMap { requestForLoad.removeValue(forKey: $0) }
             if entry == currentEntry { currentEntry = nil }
             switch reason {
             case MPV_END_FILE_REASON_EOF:
                 emit(.endOfStream, for: loadID)
             case MPV_END_FILE_REASON_ERROR:
+                guard let loadID, loadID == nextLoadID, !isShutDown else { break }
                 // FFmpeg's log output (where "HTTP error 404" appears) is process-wide, and with several
                 // mpv players mpv routes it to just one of them, so it can't tell us which stream failed
                 // how. Ask the server directly instead: one short request that reads only the headers.
                 let detail = lastErrorLine ?? String(cString: mpv_error_string(error))
-                let request = currentRequest
                 Task { @MainActor [weak self] in
                     var status: Int?
                     if let request { status = await MPVEngine.probeStatus(url: request.url, userAgent: request.userAgent) }
-                    guard let self else { return }
+                    guard let self, !self.isShutDown, self.nextLoadID == loadID else { return }
                     let failure = self.mapFailure(error, detail: detail, probedStatus: status)
                     Log.playback.error("mpv end-file error: \(failure.description, privacy: .public)")
                     self.emit(.failed(failure), for: loadID)

@@ -249,6 +249,7 @@ public actor CatalogSyncService {
             // Part of the refresh, so that it shows: a link that doesn't answer takes a while.
             emit(.step(providerID, .links))
             await servers.recheck(providerID, includingDead: true)
+            if Task.isCancelled { return report }
         }
         guard var provider = try? providers.provider(id: providerID) else {
             report.error = "Provider not found"
@@ -287,6 +288,7 @@ public actor CatalogSyncService {
                 try? providers.updateStatus(provider)
                 await connections.setLimit(account.maxConnections, for: providerID)
             } catch {
+                if Task.isCancelled { return report }
                 return finish(&report, provider: &provider, fatal: error, credentials: redact)
             }
         }
@@ -295,7 +297,7 @@ public actor CatalogSyncService {
 
         // 2–4. Catalog parts. One failing part doesn't stop the others.
         var catalogChanged = false
-        if parts.contains(.live) {
+        if parts.contains(.live), !Task.isCancelled {
             emit(.step(providerID, .live))
             do {
                 async let categories = source.fetchCategories(.live)
@@ -309,6 +311,7 @@ public actor CatalogSyncService {
                 report.live = stats
                 catalogChanged = catalogChanged || stats.changed
             } catch {
+                if Task.isCancelled { return report }
                 report.partErrors[.live] = message(error, redact)
             }
         }
@@ -324,7 +327,7 @@ public actor CatalogSyncService {
                 report.movies = try catalog.replaceMovies(fetched, providerID: providerID)
                 Self.logStored(fetched.count, "movies", since: stored)
             } catch {
-                report.partErrors[.movies] = message(error, redact)
+                if !Task.isCancelled { report.partErrors[.movies] = message(error, redact) }
             }
         }
         if parts.contains(.series), !Task.isCancelled {
@@ -346,7 +349,7 @@ public actor CatalogSyncService {
                     }
                 }
             } catch {
-                report.partErrors[.series] = message(error, redact)
+                if !Task.isCancelled { report.partErrors[.series] = message(error, redact) }
             }
         }
         for (part, stats) in [("live", report.live), ("movies", report.movies), ("series", report.series)] {
@@ -354,12 +357,13 @@ public actor CatalogSyncService {
             Log.sync.info("Provider renumbered \(part, privacy: .public): moved \(stats.relinked) library item(s) to new IDs, removed \(stats.unlinked) that no longer match")
         }
 
+        // Also when stopped: the next refresh won't see the channels stored by this one as a change.
         if catalogChanged || (parts.contains(.live) && report.live != nil && (try? logicalCount()) == 0) {
             emit(.step(providerID, .matching))
             do { try logical.rebuild() } catch { report.partErrors[.matching] = message(error, redact) }
         }
 
-        if !parts.isDisjoint(with: .catalog), report.partErrors.isEmpty {
+        if !Task.isCancelled, !parts.isDisjoint(with: .catalog), report.partErrors.isEmpty {
             provider.lastRefreshAt = clock.now()
         }
 
@@ -386,6 +390,7 @@ public actor CatalogSyncService {
             } catch XtreamError.notFound {
                 report.partErrors[.guide] = "The provider has no guide download at this address (\"not found\"). Lumio keeps the guide it already has."
             } catch {
+                if Task.isCancelled { return report }
                 report.partErrors[.guide] = message(error, redact)
             }
         }
@@ -395,6 +400,7 @@ public actor CatalogSyncService {
             await importGuideLinks(providerID, provider: provider, report: &report, redact: redact)
         }
 
+        if Task.isCancelled { return report }
         provider.lastError = report.partErrors.isEmpty
             ? nil
             : report.partErrors.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.key.rawValue): \($0.value)" }.joined(separator: "\n")
@@ -523,6 +529,7 @@ public actor CatalogSyncService {
             do {
                 files.append(try await sources.downloadGuideLink(link))
             } catch {
+                if Task.isCancelled { return }
                 problems.append("\(GuideLinkStore.display(link)): \(Self.hideLink(link, in: message(error, redact)))")
             }
         }
@@ -535,9 +542,8 @@ public actor CatalogSyncService {
                                                                   complete: problems.isEmpty)
                 problems += summary.partialErrors.map { "Partly read: \($0)" }
                 if summary.matchedChannels == 0 { problems.append("None of its channels matched this provider's.") }
-            } catch is CancellationError {
-                return
             } catch {
+                if Task.isCancelled { return }
                 problems.append(message(error, redact))
             }
         }
