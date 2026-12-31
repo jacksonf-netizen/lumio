@@ -8,6 +8,9 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+- Fixed: going in or out of full screen, or resizing the window, froze a live channel for up to a few seconds and
+  then sped it up to catch up. The picture now keeps moving.
+
 ## 0.8.0 — 2026-12-25
 
 Lumio now has complete menus and the usual Mac shortcuts, is easier to read, and works better with the keyboard

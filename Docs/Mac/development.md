@@ -231,6 +231,7 @@ Measured on this Mac against the harness (so network quality isn't included):
 |---|---|
 | Launch to a usable window < 1 s | 0.57–0.60 s (Release); about 1 s on the first launch after a new build |
 | Channel switch to first frame < ~2 s | 0.3–1.9 s (H.264 720p, HEVC 1080p/AC-3, H.264 50 fps/E-AC-3) |
+| Picture keeps moving on a resize or full screen | Still for 0.02–0.07 s (2026-12-31; it was 1.8–3.7 s). The smoke test fails above 1 s, `resizingKeepsThePictureMoving` above 0.5 s |
 | Smooth guide with 1,000+ channels × 7 days | 1,500 channels × 8 days (576,000 programmes): frame draw median 0.5 ms, p95 9 ms |
 | Stable memory, 4 h of live playback | Flat after the first 30 min (+4 MB over 2.5 h); survived sleep |
 | Stable memory, 4-tile multiview | Not flat: +0.7 MB a minute in a 14-minute run (2026-12-21); `leaks` finds nothing. Not measured over hours since live stopped keeping shown video |

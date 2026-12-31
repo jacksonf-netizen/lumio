@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import IPTVCore
@@ -82,6 +83,41 @@ struct HarnessIntegrationTests {
         // The server notices closed connections a moment later; they'd count against the next test.
         for _ in 0..<50 where try await Harness.openStreams() > 0 { try await Task.sleep(for: .milliseconds(100)) }
         try await Harness.control("maxconn?n=2")
+    }
+
+    /// Going to full screen or resizing the window must not stop the picture: restarting the decoder made
+    /// it wait for the next complete picture (seconds, on a live channel) and then rush to catch up.
+    @Test(arguments: [1, 2, 3])
+    func resizingKeepsThePictureMoving(channel: Int) async throws {
+        let engine = MPVEngine()
+        engine.isMuted = true
+        engine.videoView.setFrameSize(NSSize(width: 640, height: 360))
+        let player = PlaybackController(purpose: .main, settings: PlaybackSettings(), dependencies: PlaybackDependencies(
+            connections: ConnectionManager(defaultLimit: 2), resolver: HarnessResolver(), makeEngine: { _ in engine }))
+        player.play(item(channel, formats: [.ts]))
+        #expect(await waitFor(10) { player.phase == .playing })
+        try await Task.sleep(for: .seconds(4))
+        let output = { "\(engine.debugProperty("osd-width") ?? "-")x\(engine.debugProperty("osd-height") ?? "-")" }
+        // Three times, as every second resize goes another way.
+        for size in [NSSize(width: 960, height: 540), NSSize(width: 800, height: 500), NSSize(width: 640, height: 360)] {
+            let before = output()
+            engine.videoView.setFrameSize(size)
+            var last = engine.debugProperty("time-pos"), movedAt = Date(), still = 0.0
+            let started = Date()
+            while Date().timeIntervalSince(started) < 4 {
+                try await Task.sleep(for: .milliseconds(20))
+                let position = engine.debugProperty("time-pos")
+                if position != last { (last, movedAt) = (position, Date()) }
+                still = max(still, Date().timeIntervalSince(movedAt))
+            }
+            let drawable = try #require(engine.videoView.layer as? CAMetalLayer).drawableSize
+            print("Harness channel \(channel): \(before) → \(output()), picture still for \(String(format: "%.2f", still)) s")
+            #expect(output() == "\(Int(drawable.width))x\(Int(drawable.height))")
+            #expect(output() != before)
+            #expect(still < 0.5)
+        }
+        await player.stop()
+        await player.shutdown()
     }
 
     /// Pausing belongs to what was playing: the next channel plays.

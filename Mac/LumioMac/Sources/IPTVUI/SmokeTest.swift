@@ -177,6 +177,22 @@ public enum SmokeTest {
         try? await Task.sleep(for: .seconds(1))
     }
 
+    /// Does something to the window and returns the longest time the main player's picture stood still in
+    /// the five seconds after it.
+    private static func longestFreeze(after change: () -> Void) async -> Double {
+        guard let mpv = activeState?.hub.main.engine as? MPVEngine else { return .infinity }
+        change()
+        let started = Date()
+        var last = mpv.debugProperty("time-pos"), movedAt = started, longest = 0.0
+        while Date().timeIntervalSince(started) < 5 {
+            try? await Task.sleep(for: .milliseconds(40))
+            let position = mpv.debugProperty("time-pos")
+            if position != last { (last, movedAt) = (position, Date()) }
+            longest = max(longest, Date().timeIntervalSince(movedAt))
+        }
+        return longest
+    }
+
     private static func guideClip(state: AppState) async {
         // The guide grid alone, on a plain red background: after scrolling, nothing but red may
         // show above or below it.
@@ -340,14 +356,12 @@ public enum SmokeTest {
         // Full screen: the video surface should cover the screen and mpv should draw at its size.
         log("\(t()) windowed \(videoGeometry())")
         let playerWindow = NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
-        playerWindow?.toggleFullScreen(nil)
-        _ = await waitFor(6) { playerWindow?.styleMask.contains(.fullScreen) == true }
-        try? await Task.sleep(for: .seconds(1.5))
+        var freeze = await longestFreeze { playerWindow?.toggleFullScreen(nil) }
         log("\(t()) fullscreen \(videoGeometry())")
-        playerWindow?.toggleFullScreen(nil)
-        _ = await waitFor(6) { playerWindow?.styleMask.contains(.fullScreen) == false }
-        try? await Task.sleep(for: .seconds(1))
+        log("\(t()) \(freeze < 1 ? "" : "FAIL ")picture still for \(String(format: "%.2f", freeze))s going to full screen")
+        freeze = await longestFreeze { playerWindow?.toggleFullScreen(nil) }
         log("\(t()) restored \(videoGeometry())")
+        log("\(t()) \(freeze < 1 ? "" : "FAIL ")picture still for \(String(format: "%.2f", freeze))s leaving full screen")
         // The narrowest window allowed: the player must still fit it exactly.
         if let playerWindow {
             var frame = playerWindow.frame
