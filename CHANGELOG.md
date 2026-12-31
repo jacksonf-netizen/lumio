@@ -8,6 +8,11 @@ offers the update. The list below it appears on the release page.
 
 ## Unreleased
 
+## 0.8.1 — 2026-12-31
+
+Going in and out of full screen no longer freezes a live channel. This version also fixes problems with backups,
+refreshing, search and multiview.
+
 - Fixed: going in or out of full screen, or resizing the window, froze a live channel for up to a few seconds and
   then sped it up to catch up. The picture now keeps moving.
 - Fixed: restoring a backup with two accounts on the same server could put one account's favorites and settings on
