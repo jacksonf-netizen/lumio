@@ -423,22 +423,23 @@ public final class MPVEngine: PlaybackEngine, VideoSurfaceProviding {
 
     // MARK: Resizing
 
-    /// Which of two equivalent `vo` spellings is set; switching between them recreates the output.
-    private var voSpellingAlternate = false
-
-    /// mpv's MoltenVK output only reads the layer's size when the video output is (re)configured,
+    /// mpv's MoltenVK output only reads the layer's size when the format of the pictures it gets changes,
     /// not when the layer is resized. Without this, after a window resize or entering full screen mpv
-    /// keeps drawing the picture at the old size inside the bigger surface. When the sizes disagree,
-    /// recreate the output (by setting an equivalent `vo` value) so it adopts the current size.
-    /// Playback continues; at most one frame is skipped.
+    /// keeps drawing the picture at the old size inside the bigger surface. So when the sizes disagree,
+    /// change something about the format that can't be seen: how transparency is stored, which TV and
+    /// films don't have. The output adopts the new size at the next picture.
+    ///
+    /// Recreating the output (by setting `vo`) works too, but restarts the decoder. A live channel then
+    /// stood still until its next complete picture, for seconds, and rushed to catch up with the sound.
     private func matchOutputToDrawable() {
         guard !headless, !isShutDown, currentEntry != nil else { return }
         let drawable = layer.drawableSize
         guard drawable.width > 1, drawable.height > 1,
               let width = getInt("osd-width"), let height = getInt("osd-height"), width > 0, height > 0 else { return }
         guard abs(width - Int(drawable.width)) > 1 || abs(height - Int(drawable.height)) > 1 else { return }
-        voSpellingAlternate.toggle()
-        setString("vo", voSpellingAlternate ? "gpu-next," : "gpu-next")
+        // By what's on screen now, so asking twice before the next picture comes doesn't undo it.
+        let isMarked = getString("video-out-params/alpha") == "straight"
+        setString("vf", isMarked ? "" : "format=alpha=straight")
         Log.playback.debug("mpv output \(width)x\(height) → \(Int(drawable.width))x\(Int(drawable.height))")
     }
 

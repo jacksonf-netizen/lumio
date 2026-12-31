@@ -34,6 +34,10 @@ it when you make or reverse one: what was chosen, why, and what would change the
 - **Live channels keep nothing that's been shown, and mpv may not lend unused buffer to it (2026-12-21).**
   Live can't be skipped back, yet mpv kept up to 64 MB a stream. Four tiles went from 680 to 299 MB after four
   minutes. Films keep 16 MB, for skipping back.
+- **A resize changes the picture's `alpha` mark instead of recreating mpv's output (2026-12-31).** mpv only looks
+  at the size again when the picture's format changes, and TV has no transparency, so nobody sees it: every
+  pixel is the same, also in HDR. Recreating the output restarts the decoder, which froze live channels for
+  2–4 s, and longer since live keeps nothing that's been shown. `MPVEngine.matchOutputToDrawable`.
 - **Frames dropped while the window is hidden are left alone (2026-12-23).** Covered, or on another desktop,
   mpv skips frames: up to a second in every tile as the window goes out of view, and some later if the graphics
   chip is busy. (Probably macOS is slow to hand it surfaces to draw on; not proven.) Visible, four tiles dropped 7 of about 50,000.
